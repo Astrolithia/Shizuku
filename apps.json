@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.10.2",
-      "versionDate": "2026-12-31T08:31:42Z",
-      "versionDescription": "卡片样式与瀑布流细节优化\n\n- 满幅出血作品卡片：重构 `ArtworkCard`，移除原 3pt 内嵌双层边框，画作在卡片顶部满幅撑开并采用 `16pt` 连续圆角；\n- 标题与画师留白优化：底部信息区独享左右 `11pt`、上 `9pt`、下 `11pt` 呼吸留白，彻底解决标题与画师贴近卡片边框的问题，并在画师名前新增 `15pt` 圆形微型头像；\n- 双列瀑布流间距精调：iPhone 瀑布流列间距由 `6pt` 提升至 `10pt`、行间距提升至 `12pt`，iPad 多列瀑布流同步沿用新卡片样式。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`7fc7cb1d12836acc6293617ba3b002134e1f31ff`（`7fc7cb1`）\n- 版本 / 构建号：`0.10.2 (12)`",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.2/Shizuku-0.10.2-iOS.ipa",
-      "size": 12264569,
+      "version": "0.10.3",
+      "versionDate": "2026-12-31T08:44:20Z",
+      "versionDescription": "更新内容\n\n- 网格自适应首屏骨架：发现、排行（含 iPhone 单卡榜首与 iPad Top 3 奖台）、关注动态、收藏及搜索首屏改用与当前列数匹配的瀑布流骨架占位，并遵循系统「减弱动态效果」。\n- 优先展示缓存与无破坏刷新：新增账号隔离的磁盘/内存列表快照缓存，冷启动优先展示缓存内容并在后台静默更新；下拉或手动刷新时保留已有内容，失败时在顶部展示可重试提示而不清空页面。\n- 并发防串榜与分页失败恢复：为发现、排行、动态与收藏引入按查询维度隔离的缓存与代际号守卫，解决快速切榜/切筛选串流、旧分页覆盖新刷新、重复页及取消/登出后永久转圈问题；分页失败在网格底部提供「重试加载更多」入口并保留原分页游标。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`f7bdc7f82c6d92130241b56b075474faec0ab35b`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.3/Shizuku-0.10.3-iOS.ipa",
+      "size": 12375972,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.10.3",
+          "buildVersion": "13",
+          "date": "2026-12-31T08:44:20Z",
+          "localizedDescription": "更新内容\n\n- 网格自适应首屏骨架：发现、排行（含 iPhone 单卡榜首与 iPad Top 3 奖台）、关注动态、收藏及搜索首屏改用与当前列数匹配的瀑布流骨架占位，并遵循系统「减弱动态效果」。\n- 优先展示缓存与无破坏刷新：新增账号隔离的磁盘/内存列表快照缓存，冷启动优先展示缓存内容并在后台静默更新；下拉或手动刷新时保留已有内容，失败时在顶部展示可重试提示而不清空页面。\n- 并发防串榜与分页失败恢复：为发现、排行、动态与收藏引入按查询维度隔离的缓存与代际号守卫，解决快速切榜/切筛选串流、旧分页覆盖新刷新、重复页及取消/登出后永久转圈问题；分页失败在网格底部提供「重试加载更多」入口并保留原分页游标。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`f7bdc7f82c6d92130241b56b075474faec0ab35b`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.3/Shizuku-0.10.3-iOS.ipa",
+          "size": 12375972,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.10.2",
           "buildVersion": "12",
