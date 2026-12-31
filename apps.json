@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.12.0",
-      "versionDate": "2026-12-31T10:09:28Z",
-      "versionDescription": "更新内容\n\n作者页全新改版（Apple Music 风格 + 左右滑手势）\n- 沉浸式顶部主视觉：移除旧版大卡片包裹，画师背景图/代表作全出血延伸至状态栏并平滑渐隐入背景，顶部采用 iOS 26 悬浮 Liquid Glass 返回键与「分享 / 更多」胶囊。\n- 居中名字与三键关注区：居中展示头像、大号粗体画师名与精简副标；居中三键阵列集成左 `i` 画师资料弹层、中黑白高对比关注主胶囊（长按切换公开/私密关注）与右关注/粉丝入口。\n- 画师资料半屏 Sheet：点击左侧 `i` 展开无框 4 列统计条、可选中复制的个人简介及分组玻璃资料链接（含公开收藏与一键复制 Pixiv ID）。\n- 插画/漫画完全解耦与低延迟左右滑动：下方独立悬浮玻璃切换条支持下滑精准吸顶；通过双页常驻 `ArtistSwipePagerLayout`、方向仲裁手势与数据/缩略图预热，实现不与 iOS 26 全屏返回手势冲突的流畅左右滑切换。\n\n瀑布流稳定性与图片加载优化\n- 尺寸保护与零重排：`ArtworkWaterfall` 夹紧极端长图/横图比例（`[0.45, 2.0]`）并兜底缺失尺寸（`0.75`），支持多页追加前缀零重排与重复 ID 防护。\n- 图片降采样与内存上限控制：`PixivImageLoader` 新增 ImageIO 缩略图降采样、`64 MB` LRU 解码内存预算、系统内存警告自动清理及离屏任务引用计数取消。\n- 浏览体验稳定：优化列数切换偏好持久化、发现页详情返回浏览位置保持及预览条宽度防抖。\n\n---\n\n- 构建信息：版本 `0.12.0 (16)` · 架构 `arm64` · 最低系统 `iOS 26.0` · 提交 `ffe48972`（`ffe48972ad2b672d3eb055b876ecbdaa15323674`）\n- 签名状态：未签名 IPA，需自行签名侧载（AltStore / SideStore / TrollStore / 开发者签名等）。",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.12.0/Shizuku-0.12.0-iOS.ipa",
-      "size": 12502553,
+      "version": "0.13.0",
+      "versionDate": "2026-12-31T12:35:30Z",
+      "versionDescription": "更新内容\n\n- 动态 & 收藏编辑感下划线标签栏与左右滑动切页：全新编辑感下划线样式替换原系统分段控件，左右滑动瀑布流切换子标签时下划线实时弹性跟手，各标签保持独立纵向滚动进度；收藏页二级 `#标签` 栏独立横滑筛选不冲突。\n- 双击「发现」回顶并刷新：在发现页或其他页面双击底部「发现」Tab，可平滑回到发现页顶部并同步刷新当前分类推荐流（带防抖与轻触感反馈）。\n- 作品详情持续下拉开大图与多页漫画直接翻页：作品详情页顶部持续下拉可蓄力并直接打开当前页全屏原图查看器；详情页头图区（含 iPad 分栏舞台）及全屏查看器均支持无手势冲突的多页/漫画左右滑动翻页，页码与缩略图条实时同步。\n- 详情简介精确截断与多页语义优化：改进作品简介按真实排版行数展开/收起及多页缩略图选中态无障碍语义。\n\n安装与签名说明\n\n- 架构与系统要求：`arm64`，iOS 26.0+\n- 签名状态：本安装包为未签名 IPA，请使用 AltStore / SideStore / TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 构建提交：`35a718f310e953e2a16b82b4c5132f9c9207f051`",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.13.0/Shizuku-0.13.0-iOS.ipa",
+      "size": 12639057,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.13.0",
+          "buildVersion": "17",
+          "date": "2026-12-31T12:35:30Z",
+          "localizedDescription": "更新内容\n\n- 动态 & 收藏编辑感下划线标签栏与左右滑动切页：全新编辑感下划线样式替换原系统分段控件，左右滑动瀑布流切换子标签时下划线实时弹性跟手，各标签保持独立纵向滚动进度；收藏页二级 `#标签` 栏独立横滑筛选不冲突。\n- 双击「发现」回顶并刷新：在发现页或其他页面双击底部「发现」Tab，可平滑回到发现页顶部并同步刷新当前分类推荐流（带防抖与轻触感反馈）。\n- 作品详情持续下拉开大图与多页漫画直接翻页：作品详情页顶部持续下拉可蓄力并直接打开当前页全屏原图查看器；详情页头图区（含 iPad 分栏舞台）及全屏查看器均支持无手势冲突的多页/漫画左右滑动翻页，页码与缩略图条实时同步。\n- 详情简介精确截断与多页语义优化：改进作品简介按真实排版行数展开/收起及多页缩略图选中态无障碍语义。\n\n安装与签名说明\n\n- 架构与系统要求：`arm64`，iOS 26.0+\n- 签名状态：本安装包为未签名 IPA，请使用 AltStore / SideStore / TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 构建提交：`35a718f310e953e2a16b82b4c5132f9c9207f051`",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.13.0/Shizuku-0.13.0-iOS.ipa",
+          "size": 12639057,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.12.0",
           "buildVersion": "16",
