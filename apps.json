@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.10.1",
-      "versionDate": "2026-12-31T08:24:20Z",
-      "versionDescription": "更新内容\n\n- 搜索结果去重与分页完善：热门预览区与搜索正文按作品 ID 自动去重并保留结果顺序，热门预览超展示上限（12 项）的后续作品不再丢失。\n- 空预览自动隐藏与无结果防误报：关闭热门预览或无有效可见预览项时自动隐藏该区域；当全部匹配项已在热门预览展示时给出温和提示，不再误报「无结果」。\n- 自动跨页补齐与筛选一致性：当首批或翻页结果去重后为空且仍有后续页时自动继续翻页（含循环保护与失败重试）；统一离线搜索与热门预览的内容筛选与可见性规则。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`8134e0acfe515ee4e2c2c1389ef167fbc90c97b0`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.1/Shizuku-0.10.1-iOS.ipa",
-      "size": 12261074,
+      "version": "0.10.2",
+      "versionDate": "2026-12-31T08:31:42Z",
+      "versionDescription": "卡片样式与瀑布流细节优化\n\n- 满幅出血作品卡片：重构 `ArtworkCard`，移除原 3pt 内嵌双层边框，画作在卡片顶部满幅撑开并采用 `16pt` 连续圆角；\n- 标题与画师留白优化：底部信息区独享左右 `11pt`、上 `9pt`、下 `11pt` 呼吸留白，彻底解决标题与画师贴近卡片边框的问题，并在画师名前新增 `15pt` 圆形微型头像；\n- 双列瀑布流间距精调：iPhone 瀑布流列间距由 `6pt` 提升至 `10pt`、行间距提升至 `12pt`，iPad 多列瀑布流同步沿用新卡片样式。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`7fc7cb1d12836acc6293617ba3b002134e1f31ff`（`7fc7cb1`）\n- 版本 / 构建号：`0.10.2 (12)`",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.2/Shizuku-0.10.2-iOS.ipa",
+      "size": 12264569,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.10.2",
+          "buildVersion": "12",
+          "date": "2026-12-31T08:31:42Z",
+          "localizedDescription": "卡片样式与瀑布流细节优化\n\n- 满幅出血作品卡片：重构 `ArtworkCard`，移除原 3pt 内嵌双层边框，画作在卡片顶部满幅撑开并采用 `16pt` 连续圆角；\n- 标题与画师留白优化：底部信息区独享左右 `11pt`、上 `9pt`、下 `11pt` 呼吸留白，彻底解决标题与画师贴近卡片边框的问题，并在画师名前新增 `15pt` 圆形微型头像；\n- 双列瀑布流间距精调：iPhone 瀑布流列间距由 `6pt` 提升至 `10pt`、行间距提升至 `12pt`，iPad 多列瀑布流同步沿用新卡片样式。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`7fc7cb1d12836acc6293617ba3b002134e1f31ff`（`7fc7cb1`）\n- 版本 / 构建号：`0.10.2 (12)`",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.2/Shizuku-0.10.2-iOS.ipa",
+          "size": 12264569,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.10.1",
           "buildVersion": "11",
