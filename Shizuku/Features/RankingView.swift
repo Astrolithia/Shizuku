@@ -159,7 +159,12 @@ struct RankingView: View {
                         .padding(.vertical, 64)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                    paneWidth = quantized
+                }
+            }
         }
         .refreshable {
             if library.isLiveMode {

@@ -74,6 +74,79 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testArtistProfileRedesignInfoSheetAndScrollSwipeLatency() {
+        let app = launch()
+        tap(app, "openFeatured")
+        tap(app, "openArtistProfile")
+
+        // 1. Verify Option A Apple Music-style hero + detached works bar
+        XCTAssertTrue(app.staticTexts["artistProfileName"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["artistFollowButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["artistFollowingLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["artistWorkTab-illust"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["artistWorkTab-manga"].waitForExistence(timeout: 5))
+
+        // 2. Open `i` info sheet and verify bio & close
+        tap(app, "artistInfoButton")
+        XCTAssertTrue(app.staticTexts["artistInfoBioText"].waitForExistence(timeout: 5))
+        tap(app, "closeArtistInfoSheet")
+        XCTAssertTrue(app.buttons["artistFollowButton"].waitForExistence(timeout: 5))
+
+        // 3. Scroll down vertically first, then perform horizontal swipes illust <-> manga
+        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+        scrollStart.press(forDuration: 0.04, thenDragTo: scrollEnd)
+
+        let perfElement = app.descendants(matching: .any)["artistSwipePerfSummary"].firstMatch
+        XCTAssertTrue(perfElement.waitForExistence(timeout: 5))
+
+        var samples: [String] = []
+        for round in 1...3 {
+            // Swipe left on works area -> manga
+            let rightPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.65))
+            let leftPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.65))
+            rightPoint.press(forDuration: 0.02, thenDragTo: leftPoint)
+
+            let toMangaPredicate = NSPredicate(format: "value == %@", "manga")
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: toMangaPredicate, object: perfElement)], timeout: 5),
+                .completed,
+                "Round \(round): expected swipe left to switch to manga"
+            )
+            XCTAssertTrue(app.buttons["work-20101"].waitForExistence(timeout: 3))
+            // Wait briefly for the 2-vsync CADisplayLink probe to record settledFrameMs
+            let mangaSamplePredicate = NSPredicate(format: "label CONTAINS %@", "target=manga")
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: mangaSamplePredicate, object: perfElement)], timeout: 3),
+                .completed
+            )
+            samples.append("round=\(round) L->manga: \(perfElement.label)")
+
+            // Swipe right on works area -> illust
+            leftPoint.press(forDuration: 0.02, thenDragTo: rightPoint)
+
+            let toIllustPredicate = NSPredicate(format: "value == %@", "illust")
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: toIllustPredicate, object: perfElement)], timeout: 5),
+                .completed,
+                "Round \(round): expected swipe right to switch back to illust"
+            )
+            XCTAssertTrue(app.buttons["work-101"].waitForExistence(timeout: 3))
+            let illustSamplePredicate = NSPredicate(format: "label CONTAINS %@", "target=illust")
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: illustSamplePredicate, object: perfElement)], timeout: 3),
+                .completed
+            )
+            samples.append("round=\(round) R->illust: \(perfElement.label)")
+        }
+
+        let reportAttachment = XCTAttachment(string: samples.joined(separator: "\n"))
+        reportAttachment.name = "ArtistSwipeLatencyMetrics"
+        reportAttachment.lifetime = .keepAlways
+        add(reportAttachment)
+        print("ARTIST_SWIPE_METRICS_BEGIN\n\(samples.joined(separator: "\n"))\nARTIST_SWIPE_METRICS_END")
+    }
+
     func testArtistProfileCommentsAndPrivateBookmarkTags() {
         let app = launch()
         tap(app, "openFeatured")
@@ -303,6 +376,60 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(right.minX, next.minX, accuracy: 1)
         XCTAssertEqual(next.minY - right.maxY, 12, accuracy: 1.5)
         XCTAssertLessThan(next.minY, left.maxY)
+    }
+
+    func testWaterfallColumnSwitchPersistenceAndDetailReturn() {
+        var app = launch()
+        app.swipeUp()
+
+        // 1. 默认两列，切换为三列后应同行展示 3 张无重叠卡片，且标题不大幅跳动
+        let toggle = app.buttons["gridColumnToggleButton"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let toggleYBefore = toggle.frame.minY
+        toggle.tap()
+
+        let c1 = app.buttons["work-102"].firstMatch
+        let c2 = app.buttons["work-103"].firstMatch
+        let c3 = app.buttons["work-104"].firstMatch
+        XCTAssertTrue(c1.waitForExistence(timeout: 5))
+        XCTAssertTrue(c2.waitForExistence(timeout: 5))
+        XCTAssertTrue(c3.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.frame.minY, toggleYBefore, accuracy: 24)
+        XCTAssertEqual(c1.frame.minY, c2.frame.minY, accuracy: 2)
+        XCTAssertEqual(c2.frame.minY, c3.frame.minY, accuracy: 2)
+        XCTAssertLessThan(c1.frame.maxX, c2.frame.minX)
+        XCTAssertLessThan(c2.frame.maxX, c3.frame.minX)
+
+        // 2. 重启保留用户的三列偏好
+        app.terminate()
+        app = launch(reset: false)
+        app.swipeUp()
+        let persisted1 = app.buttons["work-102"].firstMatch
+        let persisted2 = app.buttons["work-103"].firstMatch
+        let persisted3 = app.buttons["work-104"].firstMatch
+        XCTAssertTrue(persisted1.waitForExistence(timeout: 5))
+        XCTAssertTrue(persisted2.waitForExistence(timeout: 5))
+        XCTAssertTrue(persisted3.waitForExistence(timeout: 5))
+        XCTAssertEqual(persisted1.frame.minY, persisted3.frame.minY, accuracy: 2)
+
+        // 3. 切回两列，进入作品详情再返回，仍停留在可接续浏览的位置
+        let toggleAgain = app.buttons["gridColumnToggleButton"].firstMatch
+        XCTAssertTrue(toggleAgain.waitForExistence(timeout: 5))
+        toggleAgain.tap()
+
+        let cardBefore = app.buttons["work-106"].firstMatch
+        for _ in 0..<2 where !cardBefore.exists || !cardBefore.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(cardBefore.waitForExistence(timeout: 5))
+        let yBefore = cardBefore.frame.minY
+        cardBefore.tap()
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let cardAfter = app.buttons["work-106"].firstMatch
+        XCTAssertTrue(cardAfter.waitForExistence(timeout: 5))
+        XCTAssertEqual(cardAfter.frame.minY, yBefore, accuracy: 36)
     }
 
     func testLongPressImageContextMenu() {

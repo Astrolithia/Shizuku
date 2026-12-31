@@ -49,7 +49,12 @@ struct SearchView: View {
                     activeSearchContent
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                    paneWidth = quantized
+                }
+            }
         }
         .task(id: library.isLiveMode) {
             if library.isLiveMode {
@@ -463,7 +468,7 @@ private struct SearchGrid: View {
                                 let blurReason = settings.blurReason(for: work)
                                 NavigationLink(value: work) {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        CroppedImage(media: work.media)
+                                        CroppedImage(media: work.media, maxPixelSize: 480)
                                             .blur(radius: blurReason == nil ? 0 : 14)
                                             .overlay {
                                                 if let blurReason {
@@ -686,7 +691,12 @@ private struct UserSearchList: View {
                             }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                    paneWidth = quantized
+                }
+            }
                 .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
                 .padding(.bottom, 20)
 
@@ -789,7 +799,12 @@ private struct NovelSearchList: View {
                         }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                    paneWidth = quantized
+                }
+            }
                 .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
                 .padding(.bottom, 20)
 

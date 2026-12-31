@@ -1222,6 +1222,7 @@ final class Library {
         }
 
         let artistWorks = catalog.works.filter { $0.artist == route.name }
+        let sampleManga = offlineMangaWorks(for: route.name, baseWorks: artistWorks)
         let sampleCover = artistWorks.first?.media ?? route.avatar
         let totalBookmarks = artistWorks.reduce(0) { $0 + $1.totalBookmarks }
         return ArtistProfile(
@@ -1230,14 +1231,14 @@ final class Library {
             account: route.name.lowercased(),
             avatar: route.avatar ?? sampleCover,
             background: sampleCover,
-            bio: "离线示例画师主页 · 共收录 \(artistWorks.count) 幅插画作品，支持体验关注、私密关注与作品切换。",
+            bio: "离线示例画师主页 · 共收录 \(artistWorks.count) 幅插画与 \(sampleManga.count) 部漫画作品，支持体验关注、私密关注与左右滑切换作品。",
             region: "东京",
-            job: "插画师",
-            webpage: nil,
-            twitterAccount: nil,
-            twitterURL: nil,
+            job: "自由插画师",
+            webpage: URL(string: "https://shizuku.example/\(route.name.lowercased())"),
+            twitterAccount: route.name.lowercased(),
+            twitterURL: URL(string: "https://x.com/\(route.name.lowercased())"),
             totalIllusts: artistWorks.count,
-            totalManga: 0,
+            totalManga: sampleManga.count,
             totalNovels: 0,
             totalFollowUsers: max(catalogArtistNames().count - 1, 0),
             totalPublicBookmarks: totalBookmarks,
@@ -1258,7 +1259,44 @@ final class Library {
         case .illust:
             return FeedPage(works: works, nextURL: nil)
         case .manga:
-            return .empty
+            return FeedPage(works: offlineMangaWorks(for: route.name, baseWorks: works), nextURL: nil)
+        }
+    }
+
+    private func offlineMangaWorks(for artistName: String, baseWorks: [Artwork]) -> [Artwork] {
+        let source = baseWorks.isEmpty ? Array(catalog.works.prefix(2)) : baseWorks
+        let mangaTitles = [
+            "海风与夏日的信 · 第 1 话",
+            "午后四点半的电车 · 短篇",
+            "雨夜微光记录 · 番外"
+        ]
+        return source.prefix(3).enumerated().map { index, work in
+            let mangaMedia: ArtworkMedia = switch work.media {
+            case let .asset(name): .asset(name)
+            case .remote: .asset("shore")
+            }
+            let mangaTags: [String] = ["漫画"] + Array(work.tags.prefix(2))
+            let mangaWidth = index.isMultiple(of: 2) ? 1200 : 1500
+            let mangaHeight = index.isMultiple(of: 2) ? 1680 : 1050
+            return Artwork(
+                id: 20_000 + work.id,
+                media: mangaMedia,
+                pages: [mangaMedia, .asset("daybreak"), .asset("night")],
+                avatar: work.avatar,
+                title: mangaTitles[index % mangaTitles.count],
+                type: "manga",
+                caption: "离线示例漫画作品 · 支持多页阅读与左右滑动切换测试。",
+                artist: artistName,
+                artistID: work.artistID,
+                date: work.date,
+                tags: mangaTags,
+                pageCount: 3,
+                width: mangaWidth,
+                height: mangaHeight,
+                totalViews: max(work.totalViews / 2, 1200),
+                totalBookmarks: max(work.totalBookmarks / 2, 320),
+                series: work.series
+            )
         }
     }
 

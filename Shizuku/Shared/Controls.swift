@@ -225,13 +225,19 @@ struct Chips: View {
 }
 
 struct CroppedImage: View {
+    private struct FetchKey: Hashable {
+        let url: URL
+        let maxPixelSize: Int?
+    }
+
     let media: ArtworkMedia
     var useFullResolution = false
+    var maxPixelSize: Int? = nil
 
     @Environment(\.pixivImageLoader) private var loader
     @State private var loadedImage: CGImage?
-    @State private var loadedURL: URL?
-    @State private var failedURL: URL?
+    @State private var loadedKey: FetchKey?
+    @State private var failedKey: FetchKey?
 
     var body: some View {
         GeometryReader { proxy in
@@ -243,14 +249,16 @@ struct CroppedImage: View {
                         .scaledToFill()
                 case let .remote(preview, full):
                     let targetURL = useFullResolution ? full : preview
-                    let displayedImage = (loadedURL == targetURL ? loadedImage : nil)
-                        ?? loader.cachedImageSync(for: targetURL)
+                    let effectiveMaxPixels = useFullResolution ? nil : maxPixelSize
+                    let key = FetchKey(url: targetURL, maxPixelSize: effectiveMaxPixels)
+                    let displayedImage = (loadedKey == key ? loadedImage : nil)
+                        ?? loader.cachedImageSync(for: targetURL, maxPixelSize: effectiveMaxPixels)
                     Group {
                         if let displayedImage {
                             Image(decorative: displayedImage, scale: 1)
                                 .resizable()
                                 .scaledToFill()
-                        } else if failedURL == targetURL {
+                        } else if failedKey == key {
                             Rectangle()
                                 .fill(.quaternary)
                                 .overlay {
@@ -262,8 +270,12 @@ struct CroppedImage: View {
                                 .fill(.quaternary.opacity(0.65))
                         }
                     }
-                    .task(id: targetURL) {
-                        await fetch(url: targetURL)
+                    .task(id: key) {
+                        await fetch(key: key)
+                    }
+                    .onDisappear {
+                        loadedImage = nil
+                        loadedKey = nil
                     }
                 }
             }
@@ -275,32 +287,32 @@ struct CroppedImage: View {
     }
 
     @MainActor
-    private func fetch(url: URL) async {
-        if let cached = loader.cachedImageSync(for: url) {
+    private func fetch(key: FetchKey) async {
+        if let cached = loader.cachedImageSync(for: key.url, maxPixelSize: key.maxPixelSize) {
             loadedImage = cached
-            loadedURL = url
-            failedURL = nil
+            loadedKey = key
+            failedKey = nil
             return
         }
-        if loadedURL == url, loadedImage != nil {
-            failedURL = nil
+        if loadedKey == key, loadedImage != nil {
+            failedKey = nil
             return
         }
-        failedURL = nil
+        failedKey = nil
         loadedImage = nil
-        loadedURL = nil
+        loadedKey = nil
         do {
-            let image = try await loader.image(for: url)
+            let image = try await loader.image(for: key.url, maxPixelSize: key.maxPixelSize)
             guard !Task.isCancelled else { return }
             loadedImage = image
-            loadedURL = url
+            loadedKey = key
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             loadedImage = nil
-            loadedURL = nil
-            failedURL = url
+            loadedKey = nil
+            failedKey = key
         }
     }
 }
@@ -407,10 +419,16 @@ struct Avatar: View {
         self.size = size
     }
 
+    private var quantizedAvatarPixelSize: Int {
+        if size <= 32 { return 96 }
+        if size <= 64 { return 192 }
+        return 256
+    }
+
     var body: some View {
         Group {
             if let media {
-                CroppedImage(media: media)
+                CroppedImage(media: media, maxPixelSize: quantizedAvatarPixelSize)
             } else {
                 Circle()
                     .fill(.quaternary)
@@ -429,14 +447,22 @@ struct Avatar: View {
 
 struct GridHeading: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     @Binding var columns: Int
     @Binding var regularOverride: Int
+    var onColumnsWillChange: (() -> Void)? = nil
 
-    init(title: String, columns: Binding<Int>, regularOverride: Binding<Int> = .constant(0)) {
+    init(
+        title: String,
+        columns: Binding<Int>,
+        regularOverride: Binding<Int> = .constant(0),
+        onColumnsWillChange: (() -> Void)? = nil
+    ) {
         self.title = title
         _columns = columns
         _regularOverride = regularOverride
+        self.onColumnsWillChange = onColumnsWillChange
     }
 
     var body: some View {
@@ -468,10 +494,15 @@ struct GridHeading: View {
                 .accessibilityIdentifier("regularGridColumnsMenu")
             } else {
                 Button("切换列数", systemImage: columns == 3 ? "square.grid.3x3" : "square.grid.2x2") {
-                    columns = columns == 3 ? 2 : 3
+                    onColumnsWillChange?()
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                        columns = columns == 3 ? 2 : 3
+                    }
                 }
                 .labelStyle(.iconOnly).foregroundStyle(.secondary)
                 .frame(width: 44, height: 44)
+                .accessibilityValue(columns == 3 ? "3 列" : "2 列")
+                .accessibilityIdentifier("gridColumnToggleButton")
             }
         }
         .padding(.leading, horizontalSizeClass == .regular ? 24 : 18)

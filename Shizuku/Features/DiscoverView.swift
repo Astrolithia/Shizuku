@@ -128,13 +128,20 @@ struct DiscoverView: View {
 
                 footerView
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                    paneWidth = quantized
+                }
+            }
         }
         .refreshable {
             await refreshActiveSection()
         }
-        .task(id: "\(library.isLiveMode)-\(selected.rawValue)") {
+        .onChange(of: library.isLiveMode) { _, _ in
             index = 0
+        }
+        .task(id: "\(library.isLiveMode)-\(selected.rawValue)") {
             guard library.isLiveMode else { return }
             switch selected {
             case .spotlight:

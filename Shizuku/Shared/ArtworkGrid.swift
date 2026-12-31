@@ -23,10 +23,11 @@ struct ArtworkGrid: View {
     private var resolvedLayout: ShizukuGridLayout {
         let effectiveRegular = adaptiveRegularColumns && horizontalSizeClass == .regular
         let measuredWidth = gridWidth > 0 ? gridWidth : (effectiveRegular ? 900 : 390)
+        let normalizedCompactColumns = columns == 3 ? 3 : Self.defaultColumns
         return ShizukuGridLayout(
             paneWidth: measuredWidth,
             isRegularWidth: effectiveRegular,
-            compactColumns: columns,
+            compactColumns: normalizedCompactColumns,
             regularColumnOverride: regularColumnOverride,
             isAccessibilitySize: typeSize.isAccessibilitySize
         )
@@ -57,7 +58,12 @@ struct ArtworkGrid: View {
                     .frame(minWidth: 0, maxWidth: .infinity)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                let quantized = floor(newWidth)
+                if quantized > 1, abs(quantized - gridWidth) >= 1 {
+                    gridWidth = quantized
+                }
+            }
             .padding(.horizontal, layout.horizontalPadding)
 
             if isLoadingMore {
@@ -104,25 +110,46 @@ struct ArtworkGrid: View {
 }
 
 enum ArtworkWaterfall {
-    struct Item: Identifiable {
+    static let fallbackAspectRatio: CGFloat = 0.75
+    static let minAspectRatio: CGFloat = 0.45
+    static let maxAspectRatio: CGFloat = 2.0
+
+    static func clampedAspectRatio(width: Int, height: Int) -> CGFloat {
+        guard width > 0, height > 0 else { return fallbackAspectRatio }
+        let raw = CGFloat(width) / CGFloat(height)
+        guard raw.isFinite, raw > 0 else { return fallbackAspectRatio }
+        return min(max(raw, minAspectRatio), maxAspectRatio)
+    }
+
+    struct Item: Identifiable, Equatable {
         let work: Artwork
         let index: Int
         var id: Int { work.id }
         var aspectRatio: CGFloat {
-            guard work.width > 0, work.height > 0 else { return 0.75 }
-            return CGFloat(work.width) / CGFloat(work.height)
+            ArtworkWaterfall.clampedAspectRatio(width: work.width, height: work.height)
         }
     }
 
     // Reserve space from metadata before loading images. Appending a page never moves earlier works.
     static func distribute(_ works: [Artwork], columns: Int, imageWidth: CGFloat, overhead: CGFloat) -> [[Item]] {
-        var lanes = Array(repeating: [Item](), count: columns)
-        var heights = Array(repeating: CGFloat.zero, count: columns)
-        for (index, work) in works.enumerated() {
-            let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            let item = Item(work: work, index: index)
-            lanes[column].append(item)
-            heights[column] += imageWidth / item.aspectRatio + overhead
+        let columnCount = max(1, columns)
+        let safeWidth = max(1, imageWidth)
+        let safeOverhead = max(0, overhead)
+        var lanes = Array(repeating: [Item](), count: columnCount)
+        var heights = Array(repeating: CGFloat.zero, count: columnCount)
+        var seenIDs: Set<Int> = []
+        var visibleIndex = 0
+
+        for work in works {
+            guard seenIDs.insert(work.id).inserted else { continue }
+            var bestColumn = 0
+            for candidate in 1..<columnCount where heights[candidate] + 0.001 < heights[bestColumn] {
+                bestColumn = candidate
+            }
+            let item = Item(work: work, index: visibleIndex)
+            lanes[bestColumn].append(item)
+            heights[bestColumn] += safeWidth / item.aspectRatio + safeOverhead
+            visibleIndex += 1
         }
         return lanes
     }
@@ -141,7 +168,7 @@ private struct ArtworkCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay {
-                    CroppedImage(media: work.media)
+                    CroppedImage(media: work.media, maxPixelSize: 720)
                         .blur(radius: blurReason == nil ? 0 : 16)
                 }
                 .overlay {
