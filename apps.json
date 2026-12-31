@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.8.0",
-      "versionDate": "2026-12-31T06:26:09Z",
-      "versionDescription": "更新内容（M6 · 设置中心、本地记录与内容过滤 + 长按保存图片）\n\n- 设置中心与外观 / 画质 / 缓存管理：发现页顶部新增独立「设置」入口，支持外观模式（随系统 / 浅色 / 深色）、主题强调色（黑白极简 / 雫蓝 / 樱粉 / 堇紫 / 翡翠）、默认图片画质（原图 / 均衡 / 省流）持久化配置，以及图片内存与磁盘缓存实时统计和一键清理。\n- 多账号 Keychain 切换：接入多账号 Keychain 凭证保险箱，支持保存多个 Pixiv 账号并一键切换、查看与移除，同时保持当前活跃登录态隔离与持久。\n- 本地记录（浏览历史 & 下载任务）：自动记录浏览过的作品（支持搜索、跳转详情与清理）；新增下载任务中心，记录每次保存原图 / 多页批量保存 / 动图帧的进度、结果与失败原因。\n- 内容过滤与本地屏蔽列表：支持 R-18 与 AI 作品显示策略（显示 / 模糊遮罩 / 隐藏），以及标签、画师、作品 ID 本地屏蔽管理（同时支持在作品详情右上角菜单一键屏蔽）。\n- 全站长按图片保存菜单：在发现页头图与推荐网格、排行榜、收藏/动态/搜索结果网格、特辑作品、作品详情主图与多页缩略图、动图播放器以及全屏看图器中，均支持长按弹出原生菜单保存原图（单页 / 当前页 / 全部页 / 动图帧）、快捷收藏、复制作品 ID 与分享链接，并配有顶部全局 Toast 与失败提示。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（30/30）与 UI 冒烟测试（10/10，含设置/过滤及长按菜单测试），0 Swift 编译警告；并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`262059e225f0f04c7a90e47b3c1a6d5e24bd25b1`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.8.0/Shizuku-0.8.0-iOS.ipa",
-      "size": 11853127,
+      "version": "0.9.0",
+      "versionDate": "2026-12-31T07:22:24Z",
+      "versionDescription": "作品浏览\n- 作品网格默认改为双列瀑布流。横图、竖图和方图按图片尺寸排列，下一张作品优先补到较短的一列。\n- 发现、搜索、收藏和排行等页面共用新布局，追加作品时保持已有卡片分列稳定。\n- 保留发现页两列/三列切换和已保存的偏好，辅助功能大字号下自动使用单列。\n\n安装说明\niOS 26.0+ · arm64 · 构建 9。IPA 未签名，需自行签名侧载。附 SHA256SUMS.txt 供校验。\n\n提交：90b8b6faefef28c1f11279404fe1126a79f1eeb7",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.9.0/Shizuku-0.9.0-iOS.ipa",
+      "size": 11860957,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.9.0",
+          "buildVersion": "9",
+          "date": "2026-12-31T07:22:24Z",
+          "localizedDescription": "作品浏览\n- 作品网格默认改为双列瀑布流。横图、竖图和方图按图片尺寸排列，下一张作品优先补到较短的一列。\n- 发现、搜索、收藏和排行等页面共用新布局，追加作品时保持已有卡片分列稳定。\n- 保留发现页两列/三列切换和已保存的偏好，辅助功能大字号下自动使用单列。\n\n安装说明\niOS 26.0+ · arm64 · 构建 9。IPA 未签名，需自行签名侧载。附 SHA256SUMS.txt 供校验。\n\n提交：90b8b6faefef28c1f11279404fe1126a79f1eeb7",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.9.0/Shizuku-0.9.0-iOS.ipa",
+          "size": 11860957,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.8.0",
           "buildVersion": "8",
