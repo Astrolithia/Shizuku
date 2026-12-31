@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.9.0",
-      "versionDate": "2026-12-31T07:22:24Z",
-      "versionDescription": "作品浏览\n- 作品网格默认改为双列瀑布流。横图、竖图和方图按图片尺寸排列，下一张作品优先补到较短的一列。\n- 发现、搜索、收藏和排行等页面共用新布局，追加作品时保持已有卡片分列稳定。\n- 保留发现页两列/三列切换和已保存的偏好，辅助功能大字号下自动使用单列。\n\n安装说明\niOS 26.0+ · arm64 · 构建 9。IPA 未签名，需自行签名侧载。附 SHA256SUMS.txt 供校验。\n\n提交：90b8b6faefef28c1f11279404fe1126a79f1eeb7",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.9.0/Shizuku-0.9.0-iOS.ipa",
-      "size": 11860957,
+      "version": "0.10.0",
+      "versionDate": "2026-12-31T08:01:22Z",
+      "versionDescription": "新增与优化（iPadOS 26 原生自适应适配）\n\n- 全原生 iPadOS 26 导航：开启通用设备目标（iPhone + iPad），采用原生 `TabView` + `.tabViewStyle(.sidebarAdaptable)`、独立搜索标签及 `.tabViewSidebarHeader` / `.tabViewSidebarFooter`，支持在悬浮 Liquid Glass 侧边栏与顶部悬浮标签栏之间自由切换，并在宽屏侧边栏提供「探索与资料」与「收藏标签」快捷分组。\n- 实测宽度自适应瀑布流：新增 `ShizukuGridLayout`，按实际内容区宽度自动在 2 / 3 / 4 / 5 列间适配（兼容侧边栏开关、横竖屏与 Split View / 台前调度），并保留发现页顶部宽屏列数密度菜单与 iPhone 默认 2 列体验。\n- 核心浏览流宽屏重构：发现页采用 Shiori 风格宽屏渐隐 Hero（配合 `.backgroundExtensionEffect()` 延伸至侧边栏下）与画师预览卡；排行榜新增 Top 3 奖台与原生历史日历 Popover；搜索页支持多列热门标签网格、原生筛选 Popover 及双列画师/小说卡片。\n- 沉浸详情、阅读与设置分栏：\n  - 作品详情在宽屏（≥860pt）自动切换为左图舞台（氛围背景 + 多页玻璃胶片条 + 单页/长图切换）+ 右侧信息/标签/相关作品与内嵌评论分栏；\n  - 画师主页采用宽屏横幅 + 左侧固定资料卡 + 右侧作品流；\n  - 小说阅读器复刻 Shiori iPad 横屏双栏图书版式（6.15% 外边距 / 6.6% 中缝）并提供原生排版 Popover；\n  - 设置中心在宽屏采用原生 `NavigationSplitView` 双栏布局。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`deee35f9e991c7b336c3e9369d1ffa04604f915e`（`deee35f`）\n- 版本 / 构建号：`0.10.0 (10)`",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.0/Shizuku-0.10.0-iOS.ipa",
+      "size": 12228211,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.10.0",
+          "buildVersion": "10",
+          "date": "2026-12-31T08:01:22Z",
+          "localizedDescription": "新增与优化（iPadOS 26 原生自适应适配）\n\n- 全原生 iPadOS 26 导航：开启通用设备目标（iPhone + iPad），采用原生 `TabView` + `.tabViewStyle(.sidebarAdaptable)`、独立搜索标签及 `.tabViewSidebarHeader` / `.tabViewSidebarFooter`，支持在悬浮 Liquid Glass 侧边栏与顶部悬浮标签栏之间自由切换，并在宽屏侧边栏提供「探索与资料」与「收藏标签」快捷分组。\n- 实测宽度自适应瀑布流：新增 `ShizukuGridLayout`，按实际内容区宽度自动在 2 / 3 / 4 / 5 列间适配（兼容侧边栏开关、横竖屏与 Split View / 台前调度），并保留发现页顶部宽屏列数密度菜单与 iPhone 默认 2 列体验。\n- 核心浏览流宽屏重构：发现页采用 Shiori 风格宽屏渐隐 Hero（配合 `.backgroundExtensionEffect()` 延伸至侧边栏下）与画师预览卡；排行榜新增 Top 3 奖台与原生历史日历 Popover；搜索页支持多列热门标签网格、原生筛选 Popover 及双列画师/小说卡片。\n- 沉浸详情、阅读与设置分栏：\n  - 作品详情在宽屏（≥860pt）自动切换为左图舞台（氛围背景 + 多页玻璃胶片条 + 单页/长图切换）+ 右侧信息/标签/相关作品与内嵌评论分栏；\n  - 画师主页采用宽屏横幅 + 左侧固定资料卡 + 右侧作品流；\n  - 小说阅读器复刻 Shiori iPad 横屏双栏图书版式（6.15% 外边距 / 6.6% 中缝）并提供原生排版 Popover；\n  - 设置中心在宽屏采用原生 `NavigationSplitView` 双栏布局。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`deee35f9e991c7b336c3e9369d1ffa04604f915e`（`deee35f`）\n- 版本 / 构建号：`0.10.0 (10)`",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.0/Shizuku-0.10.0-iOS.ipa",
+          "size": 12228211,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.9.0",
           "buildVersion": "9",
