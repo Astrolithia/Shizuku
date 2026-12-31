@@ -7,14 +7,19 @@ private enum SectionTab: Hashable {
 struct RootView: View {
     @Environment(AuthSession.self) private var auth
     @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
     @State private var tab = SectionTab.discover
     @State private var showAccountSheet = false
+    @State private var showSettingsSheet = false
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("发现", systemImage: "square.grid.2x2.fill", value: .discover) {
                 ArtworkStack {
-                    DiscoverView { showAccountSheet = true }
+                    DiscoverView(
+                        onOpenAccount: { showAccountSheet = true },
+                        onOpenSettings: { showSettingsSheet = true }
+                    )
                 }
             }
             Tab("排行", systemImage: "trophy.fill", value: .ranking) {
@@ -41,6 +46,15 @@ struct RootView: View {
         }
         .sheet(isPresented: $showAccountSheet) {
             AccountSheet()
+                .tint(settings.accentColor.color)
+                .preferredColorScheme(settings.appearance.colorScheme)
+        }
+        .sheet(isPresented: $showSettingsSheet) {
+            SettingsSheet {
+                showAccountSheet = true
+            }
+            .tint(settings.accentColor.color)
+            .preferredColorScheme(settings.appearance.colorScheme)
         }
         .alert(
             "操作失败",

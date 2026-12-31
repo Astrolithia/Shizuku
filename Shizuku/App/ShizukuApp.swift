@@ -4,6 +4,8 @@ import SwiftUI
 struct ShizukuApp: App {
     @State private var auth: AuthSession
     @State private var library: Library
+    @State private var settings: AppSettings
+    @State private var records: LocalRecordsStore
     private let imageLoader = PixivImageLoader()
 
     init() {
@@ -36,6 +38,8 @@ struct ShizukuApp: App {
                 defaults: defaults
             )
         )
+        _settings = State(initialValue: AppSettings(defaults: defaults))
+        _records = State(initialValue: LocalRecordsStore(defaults: defaults))
     }
 
     var body: some Scene {
@@ -43,8 +47,11 @@ struct ShizukuApp: App {
             RootView()
                 .environment(auth)
                 .environment(library)
+                .environment(settings)
+                .environment(records)
                 .environment(\.pixivImageLoader, imageLoader)
-                .tint(.pink)
+                .preferredColorScheme(settings.appearance.colorScheme)
+                .tint(settings.accentColor.color)
         }
     }
 }

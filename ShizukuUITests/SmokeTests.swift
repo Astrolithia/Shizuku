@@ -226,6 +226,44 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["novelReaderTitle"].waitForExistence(timeout: 5))
     }
 
+    func testSettingsHistoryAndContentFilter() {
+        let app = launch()
+
+        // 1. Visit featured artwork so browsing history records it
+        tap(app, "openFeatured")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 2. Open Settings Center
+        tap(app, "openSettings")
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+
+        // 3. Check Browsing History has artwork 101
+        tap(app, "settingsHistoryLink")
+        XCTAssertTrue(app.buttons["historyEntry-101"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 4. Check Download Center opens cleanly
+        tap(app, "settingsDownloadsLink")
+        XCTAssertTrue(app.navigationBars["下载任务"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 5. Switch accent color & open Content Filter -> add blocked tag
+        tap(app, "accentColor-雫蓝")
+        tap(app, "settingsContentFilterLink")
+        let blockField = app.textFields["blockTagField"]
+        XCTAssertTrue(blockField.waitForExistence(timeout: 5))
+        blockField.tap()
+        blockField.typeText("测试屏蔽")
+        tap(app, "addBlockTagButton")
+        XCTAssertTrue(app.staticTexts["#测试屏蔽"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 6. Close Settings
+        tap(app, "closeSettingsSheet")
+        XCTAssertTrue(app.buttons["openFeatured"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

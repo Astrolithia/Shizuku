@@ -3,6 +3,7 @@ import SwiftUI
 struct ArtworkViewerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pixivImageLoader) private var loader
+    @Environment(LocalRecordsStore.self) private var records
 
     let work: Artwork
     let initialPage: Int
@@ -187,11 +188,14 @@ struct ArtworkViewerView: View {
     private func saveCurrentPage() async {
         guard pages.indices.contains(currentPage), !isSaving else { return }
         isSaving = true
+        let taskID = records.beginDownload(for: work, totalCount: 1)
         defer { isSaving = false }
         do {
             try await PhotoSaveService.save(media: pages[currentPage], using: loader)
+            records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
             showToast("已保存原图到相册")
         } catch {
+            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
             saveError = error.localizedDescription
         }
     }

@@ -5,6 +5,7 @@ import Observation
 @Observable
 final class AuthSession {
     private(set) var account: PixivAccount?
+    private(set) var savedAccounts: [PixivAccount] = []
     private(set) var isRestoring = true
     private(set) var isAuthenticating = false
     private(set) var errorMessage: String?
@@ -12,6 +13,7 @@ final class AuthSession {
     private let authService: PixivAuthService
     private let credentialStore: any CredentialStoring
     private var credentials: StoredCredentials?
+    private var credentialsVault: [StoredCredentials] = []
     private var inFlightRefresh: Task<String, Error>?
 
     init(
@@ -34,11 +36,21 @@ final class AuthSession {
         guard isRestoring else { return }
         defer { isRestoring = false }
 
-        guard let stored = credentialStore.load() else {
+        var all = credentialStore.loadAll()
+        let active = credentialStore.load() ?? all.first
+        guard let stored = active else {
             credentials = nil
             account = nil
+            credentialsVault = []
+            savedAccounts = []
             return
         }
+        if !all.contains(where: { $0.user.id == stored.user.id }) {
+            all.insert(stored, at: 0)
+        }
+        credentialsVault = all
+        savedAccounts = all.map(\.user)
+        try? credentialStore.saveAll(all)
         credentials = stored
         account = stored.user
 
@@ -54,6 +66,47 @@ final class AuthSession {
         } catch {
             // Keep stored credentials for retry when network recovers.
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func switchAccount(id: String) async {
+        guard let target = credentialsVault.first(where: { $0.user.id == id }) else { return }
+        guard target.user.id != account?.id else { return }
+
+        inFlightRefresh?.cancel()
+        inFlightRefresh = nil
+        do {
+            try credentialStore.save(target)
+            credentials = target
+            account = target.user
+            errorMessage = nil
+            if target.needsRefresh() {
+                _ = try? await forceRefreshAccessToken()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func removeAccount(id: String) {
+        credentialsVault.removeAll { $0.user.id == id }
+        savedAccounts = credentialsVault.map(\.user)
+        try? credentialStore.saveAll(credentialsVault)
+
+        if account?.id == id {
+            inFlightRefresh?.cancel()
+            inFlightRefresh = nil
+            if let fallback = credentialsVault.first {
+                try? credentialStore.save(fallback)
+                credentials = fallback
+                account = fallback.user
+                errorMessage = nil
+            } else {
+                credentials = nil
+                account = nil
+                errorMessage = nil
+                credentialStore.clear()
+            }
         }
     }
 
@@ -119,6 +172,11 @@ final class AuthSession {
     func signOut() {
         inFlightRefresh?.cancel()
         inFlightRefresh = nil
+        if let activeID = account?.id {
+            credentialsVault.removeAll { $0.user.id == activeID }
+            savedAccounts = credentialsVault.map(\.user)
+            try? credentialStore.saveAll(credentialsVault)
+        }
         credentials = nil
         account = nil
         errorMessage = nil
@@ -152,6 +210,10 @@ final class AuthSession {
             user: response.user
         )
         try credentialStore.save(updated)
+        credentialsVault.removeAll { $0.user.id == updated.user.id }
+        credentialsVault.insert(updated, at: 0)
+        try? credentialStore.saveAll(credentialsVault)
+        savedAccounts = credentialsVault.map(\.user)
         credentials = updated
         account = response.user
         errorMessage = nil

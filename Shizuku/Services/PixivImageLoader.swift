@@ -2,6 +2,16 @@ import Foundation
 import ImageIO
 import SwiftUI
 
+struct ImageCacheStats: Hashable, Sendable {
+    let memoryCount: Int
+    let memoryBytes: Int
+    let diskBytes: Int
+
+    var totalBytes: Int {
+        memoryBytes + diskBytes
+    }
+}
+
 actor PixivImageLoader {
     private let session: URLSession
     private var memoryCache: [URL: CGImage] = [:]
@@ -84,6 +94,21 @@ actor PixivImageLoader {
     func clearMemory() {
         memoryCache.removeAll()
         order.removeAll()
+    }
+
+    func cacheStats() -> ImageCacheStats {
+        let cache = session.configuration.urlCache
+        return ImageCacheStats(
+            memoryCount: memoryCache.count,
+            memoryBytes: cache?.currentMemoryUsage ?? 0,
+            diskBytes: cache?.currentDiskUsage ?? 0
+        )
+    }
+
+    func clearAllCaches() {
+        memoryCache.removeAll()
+        order.removeAll()
+        session.configuration.urlCache?.removeAllCachedResponses()
     }
 
     private func store(_ image: CGImage, for url: URL) {

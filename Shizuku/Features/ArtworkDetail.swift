@@ -3,6 +3,8 @@ import UIKit
 
 struct ArtworkDetail: View {
     @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(LocalRecordsStore.self) private var records
     @Environment(\.pixivImageLoader) private var loader
 
     let work: Artwork
@@ -93,6 +95,7 @@ struct ArtworkDetail: View {
         }
         .task(id: "\(library.isLiveMode)-\(work.id)") {
             currentPage = 0
+            records.recordVisit(work)
             loadingRelated = true
             async let relatedTask = library.relatedWorks(for: work)
             async let commentTask = try? library.loadComments(for: work.id)
@@ -116,6 +119,25 @@ struct ArtworkDetail: View {
                     }
                     .accessibilityIdentifier("detailFullscreenButton")
                 }
+                Menu {
+                    Button("屏蔽此作品", systemImage: "eye.slash", role: .destructive) {
+                        settings.blockArtwork(id: work.id)
+                        showToast("已屏蔽作品 #\(work.id)")
+                    }
+                    Button("屏蔽画师「\(work.artist)」", systemImage: "person.slash", role: .destructive) {
+                        settings.blockArtist(id: work.artistID, name: work.artist)
+                        showToast("已屏蔽画师「\(work.artist)」")
+                    }
+                    if let firstTag = work.tags.first {
+                        Button("屏蔽标签 #\(firstTag)", systemImage: "tag.slash") {
+                            settings.addBlockedTag(firstTag)
+                            showToast("已屏蔽标签 #\(firstTag)")
+                        }
+                    }
+                } label: {
+                    Label("更多操作", systemImage: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("detailMoreMenu")
             }
         }
         .fullScreenCover(item: $viewerPresentation) { request in
@@ -434,11 +456,14 @@ struct ArtworkDetail: View {
         let safeIndex = min(currentPage, max(pages.count - 1, 0))
         guard pages.indices.contains(safeIndex), !isSaving else { return }
         isSaving = true
+        let taskID = records.beginDownload(for: work, totalCount: 1)
         defer { isSaving = false }
         do {
             try await PhotoSaveService.save(media: pages[safeIndex], using: loader)
+            records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
             showToast("已保存原图到相册")
         } catch {
+            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
             saveError = error.localizedDescription
         }
     }
@@ -447,11 +472,14 @@ struct ArtworkDetail: View {
     private func saveAllPages() async {
         guard !isSaving else { return }
         isSaving = true
+        let taskID = records.beginDownload(for: work, totalCount: pages.count)
         defer { isSaving = false }
         do {
             let count = try await PhotoSaveService.saveAll(pages: pages, using: loader)
+            records.markDownloadSucceeded(taskID: taskID, savedCount: count)
             showToast("已保存全部 \(count) 张原图到相册")
         } catch {
+            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
             saveError = error.localizedDescription
         }
     }
@@ -460,11 +488,14 @@ struct ArtworkDetail: View {
     private func saveFrame(_ image: CGImage) async {
         guard !isSaving else { return }
         isSaving = true
+        let taskID = records.beginDownload(for: work, totalCount: 1)
         defer { isSaving = false }
         do {
             try await PhotoSaveService.save(cgImage: image)
+            records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
             showToast("已保存当前动图帧到相册")
         } catch {
+            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
             saveError = error.localizedDescription
         }
     }

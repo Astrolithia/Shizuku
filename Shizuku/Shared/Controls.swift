@@ -130,6 +130,7 @@ struct FullArtworkImage: View {
     let media: ArtworkMedia
 
     @Environment(\.pixivImageLoader) private var loader
+    @Environment(AppSettings.self) private var settings
     @State private var previewImage: CGImage?
     @State private var fullImage: CGImage?
     @State private var failed = false
@@ -161,29 +162,32 @@ struct FullArtworkImage: View {
                         .overlay { ProgressView() }
                 }
             }
-            .task(id: full) {
-                await load(preview: preview, full: full)
+            .task(id: "\(full.absoluteString)-\(settings.imageQuality.rawValue)") {
+                await load(preview: preview, full: full, quality: settings.imageQuality)
             }
         }
     }
 
     @MainActor
-    private func load(preview: URL, full: URL) async {
+    private func load(preview: URL, full: URL, quality: ImageQualityPreset) async {
         failed = false
-        if let cachedFull = await loader.cachedImage(for: full) {
-            fullImage = cachedFull
-            previewImage = cachedFull
+        let primaryTarget = quality == .dataSaver ? preview : full
+        if let cachedPrimary = await loader.cachedImage(for: primaryTarget) {
+            fullImage = cachedPrimary
+            previewImage = cachedPrimary
             return
         }
         fullImage = nil
         previewImage = nil
-        if let cachedPreview = await loader.cachedImage(for: preview) {
-            previewImage = cachedPreview
-        } else if preview != full {
-            previewImage = try? await loader.image(for: preview)
+        if quality == .balanced {
+            if let cachedPreview = await loader.cachedImage(for: preview) {
+                previewImage = cachedPreview
+            } else if preview != full {
+                previewImage = try? await loader.image(for: preview)
+            }
         }
         do {
-            fullImage = try await loader.image(for: full)
+            fullImage = try await loader.image(for: primaryTarget)
         } catch is CancellationError {
             return
         } catch {

@@ -11,6 +11,7 @@ struct DiscoverView: View {
     @AppStorage("grid.columns") private var columns = 3
 
     let onOpenAccount: () -> Void
+    let onOpenSettings: () -> Void
 
     private let categories: [DiscoverFeedKind] = [
         .recommended, .illustration, .manga, .novel, .spotlight, .latest
@@ -80,7 +81,8 @@ struct DiscoverView: View {
                         onRefresh: {
                             Task { await refreshActiveSection() }
                         },
-                        onOpenAccount: onOpenAccount
+                        onOpenAccount: onOpenAccount,
+                        onOpenSettings: onOpenSettings
                     )
                 } else {
                     topBarFallback
@@ -487,7 +489,8 @@ struct DiscoverView: View {
                 onRefresh: {
                     Task { await refreshActiveSection() }
                 },
-                onOpenAccount: onOpenAccount
+                onOpenAccount: onOpenAccount,
+                onOpenSettings: onOpenSettings
             )
         }
         .padding(.horizontal, 18)
@@ -598,21 +601,27 @@ private struct DiscoverTopControls: View {
     let isSignedIn: Bool
     let onRefresh: () -> Void
     let onOpenAccount: () -> Void
+    let onOpenSettings: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onRefresh) {
                 Label("刷新", systemImage: "arrow.clockwise")
-                    .frame(width: 46, height: 44).contentShape(.rect)
+                    .frame(width: 44, height: 44).contentShape(.rect)
             }
             Button(action: onOpenAccount) {
                 Label(
                     isSignedIn ? "Pixiv 账号" : "登录 Pixiv",
                     systemImage: isSignedIn ? "person.crop.circle.fill" : "person.crop.circle"
                 )
-                .frame(width: 46, height: 44).contentShape(.rect)
+                .frame(width: 44, height: 44).contentShape(.rect)
             }
             .accessibilityIdentifier("openAccount")
+            Button(action: onOpenSettings) {
+                Label("设置", systemImage: "gearshape")
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .accessibilityIdentifier("openSettings")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
@@ -628,6 +637,7 @@ private struct FeaturedArtwork: View {
     let isLiveMode: Bool
     let onRefresh: () -> Void
     let onOpenAccount: () -> Void
+    let onOpenSettings: () -> Void
 
     var body: some View {
         let work = works[index]
@@ -637,7 +647,8 @@ private struct FeaturedArtwork: View {
                 DiscoverTopControls(
                     isSignedIn: isLiveMode,
                     onRefresh: onRefresh,
-                    onOpenAccount: onOpenAccount
+                    onOpenAccount: onOpenAccount,
+                    onOpenSettings: onOpenSettings
                 )
             }
             Spacer(minLength: 46)

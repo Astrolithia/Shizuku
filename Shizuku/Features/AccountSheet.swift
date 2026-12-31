@@ -11,13 +11,14 @@ struct AccountSheet: View {
     @State private var browserError: String?
     @State private var refreshTokenInput = ""
     @State private var showTokenSection = false
+    @State private var showAddAccountForm = false
     @State private var refreshStatusMessage: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    if let account = auth.account, auth.isSignedIn {
+                    if let account = auth.account, auth.isSignedIn, !showAddAccountForm {
                         signedInContent(account)
                     } else {
                         signedOutContent
@@ -26,9 +27,14 @@ struct AccountSheet: View {
                 .padding(20)
             }
             .background(.canvas)
-            .navigationTitle(auth.isSignedIn ? "Pixiv 账号" : "登录 Pixiv")
+            .navigationTitle(showAddAccountForm ? "添加 Pixiv 账号" : (auth.isSignedIn ? "Pixiv 账号" : "登录 Pixiv"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if showAddAccountForm && auth.isSignedIn {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("返回") { showAddAccountForm = false }
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭", systemImage: "xmark") { dismiss() }
                         .accessibilityIdentifier("closeAccountSheet")
@@ -179,7 +185,60 @@ struct AccountSheet: View {
                     .background(.red.opacity(0.1), in: .rect(cornerRadius: 12))
             }
 
+            if auth.savedAccounts.count > 1 {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("已保存账号（\(auth.savedAccounts.count)）")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 4)
+
+                    VStack(spacing: 8) {
+                        ForEach(auth.savedAccounts, id: \.id) { saved in
+                            let isCurrent = saved.id == account.id
+                            HStack(spacing: 10) {
+                                Avatar(url: saved.avatarURL, fallbackInitial: String(saved.name.prefix(1)), size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(saved.name)
+                                        .font(.subheadline.bold())
+                                        .lineLimit(1)
+                                    Text("@\(saved.account)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                if isCurrent {
+                                    Label("当前", systemImage: "checkmark.circle.fill")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.green)
+                                } else {
+                                    Button("切换") {
+                                        Task {
+                                            await auth.switchAccount(id: saved.id)
+                                            library.clearLiveCaches()
+                                            dismiss()
+                                        }
+                                    }
+                                    .font(.caption.bold())
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            .padding(12)
+                            .background(.thinMaterial, in: .rect(cornerRadius: 14))
+                        }
+                    }
+                }
+            }
+
             VStack(spacing: 10) {
+                Button {
+                    showAddAccountForm = true
+                } label: {
+                    Label("添加其他 Pixiv 账号", systemImage: "person.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("addAnotherAccountButton")
+
                 Button {
                     Task { await refreshSession() }
                 } label: {
@@ -194,7 +253,7 @@ struct AccountSheet: View {
                     library.clearLiveCaches()
                     dismiss()
                 } label: {
-                    Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label("退出当前账号", systemImage: "rectangle.portrait.and.arrow.right")
                         .frame(maxWidth: .infinity, minHeight: 46)
                 }
                 .buttonStyle(.glass)
