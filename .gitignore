@@ -1,0 +1,12 @@
+.DS_Store
+DerivedData/
+.buildTmp/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.ipa
+*.xcarchive
+.env
+.env.*
+Local.xcconfig

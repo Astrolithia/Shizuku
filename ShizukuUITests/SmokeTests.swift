@@ -1,0 +1,46 @@
+import XCTest
+
+@MainActor
+final class SmokeTests: XCTestCase {
+    private func launch(reset: Bool = true) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-AppleLanguages", "(zh-Hans)"]
+        if reset { app.launchArguments.append("-ResetFixtures") }
+        app.launch()
+        return app
+    }
+
+    func testLibraryPersistsAcrossLaunches() {
+        var app = launch()
+        tap(app, "openFeatured")
+        tap(app, "follow")
+        tap(app, "bookmark")
+        app.terminate()
+        app = launch(reset: false)
+        tap(app, "收藏")
+        tap(app, "work-101")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["follow"].label.contains("已关注"))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(app, "动态")
+        tap(app, "work-108")
+    }
+
+    func testRankingAndSearch() {
+        let app = launch()
+        tap(app, "排行")
+        tap(app, "周榜")
+        XCTAssertTrue(app.buttons["winner-106"].waitForExistence(timeout: 5))
+        tap(app, "搜索")
+        tap(app, "tag-星空")
+        tap(app, "work-103")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+    }
+
+    private func tap(_ app: XCUIApplication, _ identifier: String) {
+        let element = app.buttons[identifier].firstMatch
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")
+        element.tap()
+    }
+}
