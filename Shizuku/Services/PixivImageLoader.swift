@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import os
 import SwiftUI
 
 struct ImageCacheStats: Hashable, Sendable {
@@ -13,9 +14,13 @@ struct ImageCacheStats: Hashable, Sendable {
 }
 
 actor PixivImageLoader {
+    private struct MemoryStore: @unchecked Sendable {
+        var images: [URL: CGImage] = [:]
+        var order: [URL] = []
+    }
+
     private let session: URLSession
-    private var memoryCache: [URL: CGImage] = [:]
-    private var order: [URL] = []
+    private let memoryStore = OSAllocatedUnfairLock(initialState: MemoryStore())
     private var inFlight: [URL: Task<CGImage, Error>] = [:]
     private let maxEntries: Int
 
@@ -35,12 +40,16 @@ actor PixivImageLoader {
         self.maxEntries = maxEntries
     }
 
+    nonisolated func cachedImageSync(for url: URL) -> CGImage? {
+        memoryStore.withLock { $0.images[url] }
+    }
+
     func cachedImage(for url: URL) -> CGImage? {
-        memoryCache[url]
+        cachedImageSync(for: url)
     }
 
     func image(for url: URL) async throws -> CGImage {
-        if let cached = memoryCache[url] {
+        if let cached = cachedImageSync(for: url) {
             return cached
         }
         if let running = inFlight[url] {
@@ -92,34 +101,39 @@ actor PixivImageLoader {
     }
 
     func clearMemory() {
-        memoryCache.removeAll()
-        order.removeAll()
+        memoryStore.withLock {
+            $0.images.removeAll()
+            $0.order.removeAll()
+        }
     }
 
     func cacheStats() -> ImageCacheStats {
         let cache = session.configuration.urlCache
+        let count = memoryStore.withLock { $0.images.count }
         return ImageCacheStats(
-            memoryCount: memoryCache.count,
+            memoryCount: count,
             memoryBytes: cache?.currentMemoryUsage ?? 0,
             diskBytes: cache?.currentDiskUsage ?? 0
         )
     }
 
     func clearAllCaches() {
-        memoryCache.removeAll()
-        order.removeAll()
+        clearMemory()
         session.configuration.urlCache?.removeAllCachedResponses()
     }
 
     private func store(_ image: CGImage, for url: URL) {
-        if memoryCache[url] == nil {
-            order.append(url)
-            if order.count > maxEntries, let evicted = order.first {
-                order.removeFirst()
-                memoryCache[evicted] = nil
+        let limit = maxEntries
+        memoryStore.withLock { state in
+            if state.images[url] == nil {
+                state.order.append(url)
+                if state.order.count > limit, let evicted = state.order.first {
+                    state.order.removeFirst()
+                    state.images[evicted] = nil
+                }
             }
+            state.images[url] = image
         }
-        memoryCache[url] = image
     }
 }
 

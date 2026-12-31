@@ -1,6 +1,9 @@
 import Compression
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 @testable import Shizuku
 
 @Suite("M1 HTML 简介、多图 DTO 与 Ugoira 解包")
@@ -148,6 +151,74 @@ struct M1MediaAndParserTests {
             UgoiraFrame(file: "000000.jpg", delayMs: 80),
             UgoiraFrame(file: "000001.jpg", delayMs: 120)
         ])
+    }
+
+    @Test("PixivImageLoader 同步缓存命中与不同图片 URL 切换互不串图")
+    func imageLoaderSyncCacheAndDistinctURLs() async throws {
+        let urlA = URL(string: "https://i.pximg.net/img-master/img/hero-a.png")!
+        let urlB = URL(string: "https://i.pximg.net/img-master/img/hero-b.png")!
+        let pngA = try makeSolidPNG(width: 2, height: 2, red: 255, green: 0, blue: 0)
+        let pngB = try makeSolidPNG(width: 4, height: 4, red: 0, green: 128, blue: 255)
+
+        let session = MockURLProtocol.makeSession { request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            if request.url == urlA {
+                return (response, pngA)
+            }
+            if request.url == urlB {
+                return (response, pngB)
+            }
+            return (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let loader = PixivImageLoader(session: session)
+        #expect(loader.cachedImageSync(for: urlA) == nil)
+        #expect(loader.cachedImageSync(for: urlB) == nil)
+
+        let imageA = try await loader.image(for: urlA)
+        #expect(imageA.width == 2)
+        #expect(loader.cachedImageSync(for: urlA)?.width == 2)
+        #expect(loader.cachedImageSync(for: urlB) == nil)
+
+        let imageB = try await loader.image(for: urlB)
+        #expect(imageB.width == 4)
+        #expect(loader.cachedImageSync(for: urlA)?.width == 2)
+        #expect(loader.cachedImageSync(for: urlB)?.width == 4)
+
+        await loader.clearMemory()
+        #expect(loader.cachedImageSync(for: urlA) == nil)
+        #expect(loader.cachedImageSync(for: urlB) == nil)
+    }
+
+    private func makeSolidPNG(width: Int, height: Int, red: UInt8, green: UInt8, blue: UInt8) throws -> Data {
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            bytes[i] = red
+            bytes[i + 1] = green
+            bytes[i + 2] = blue
+            bytes[i + 3] = 255
+        }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(
+            CGContext(
+                data: &bytes,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo.rawValue
+            )
+        )
+        let cgImage = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil)
+        )
+        CGImageDestinationAddImage(destination, cgImage, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
     }
 
     // Minimal ZIP builder for unit tests (method 0 stored / method 8 raw deflate).

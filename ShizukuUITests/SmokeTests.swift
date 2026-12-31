@@ -264,6 +264,23 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["openFeatured"].waitForExistence(timeout: 5))
     }
 
+    func testDiscoverFeaturedSwitchingAndRefresh() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["夏の彼方"].waitForExistence(timeout: 5))
+
+        tap(app, "featuredThumb-1")
+        XCTAssertTrue(app.staticTexts["夕暮れの街"].waitForExistence(timeout: 5))
+
+        tap(app, "featuredThumb-2")
+        XCTAssertTrue(app.staticTexts["Blue hour"].waitForExistence(timeout: 5))
+
+        tap(app, "featuredThumb-0")
+        XCTAssertTrue(app.staticTexts["夏の彼方"].waitForExistence(timeout: 5))
+
+        tap(app, "discoverRefreshButton")
+        XCTAssertTrue(app.staticTexts["夕暮れの街"].waitForExistence(timeout: 5))
+    }
+
     func testDiscoverDefaultsToTwoColumnWaterfall() {
         let app = launch()
         app.swipeUp()

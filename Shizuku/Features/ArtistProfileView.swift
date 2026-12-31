@@ -113,9 +113,9 @@ struct ArtistProfileView: View {
         }
         .background(.canvas)
         .ignoresSafeArea(edges: .top)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle(profile?.name ?? route.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .refreshable {
             await loadAll(force: true)
@@ -131,8 +131,12 @@ struct ArtistProfileView: View {
     private var headerBanner: some View {
         ZStack(alignment: .bottom) {
             Group {
-                if let bg = profile?.background ?? route.avatar {
+                if let bg = profile?.background {
                     CroppedImage(media: bg)
+                } else if let avatar = profile?.avatar ?? route.avatar {
+                    CroppedImage(media: avatar)
+                        .scaleEffect(1.12)
+                        .blur(radius: 18)
                 } else {
                     LinearGradient(
                         colors: [.blue.opacity(0.35), .indigo.opacity(0.25)],
@@ -143,7 +147,6 @@ struct ArtistProfileView: View {
             }
             .frame(height: horizontalSizeClass == .regular ? 240 : 220)
             .clipped()
-            .backgroundExtensionEffect()
 
             LinearGradient(
                 colors: [.clear, .canvas.opacity(0.85)],

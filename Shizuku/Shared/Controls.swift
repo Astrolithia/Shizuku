@@ -230,7 +230,8 @@ struct CroppedImage: View {
 
     @Environment(\.pixivImageLoader) private var loader
     @State private var loadedImage: CGImage?
-    @State private var failed = false
+    @State private var loadedURL: URL?
+    @State private var failedURL: URL?
 
     var body: some View {
         GeometryReader { proxy in
@@ -242,23 +243,27 @@ struct CroppedImage: View {
                         .scaledToFill()
                 case let .remote(preview, full):
                     let targetURL = useFullResolution ? full : preview
-                    if let loadedImage {
-                        Image(decorative: loadedImage, scale: 1)
-                            .resizable()
-                            .scaledToFill()
-                    } else if failed {
-                        Rectangle()
-                            .fill(.quaternary)
-                            .overlay {
-                                Image(systemName: "photo")
-                                    .foregroundStyle(.secondary)
-                            }
-                    } else {
-                        Rectangle()
-                            .fill(.quaternary.opacity(0.65))
-                            .task(id: targetURL) {
-                                await fetch(url: targetURL)
-                            }
+                    let displayedImage = (loadedURL == targetURL ? loadedImage : nil)
+                        ?? loader.cachedImageSync(for: targetURL)
+                    Group {
+                        if let displayedImage {
+                            Image(decorative: displayedImage, scale: 1)
+                                .resizable()
+                                .scaledToFill()
+                        } else if failedURL == targetURL {
+                            Rectangle()
+                                .fill(.quaternary)
+                                .overlay {
+                                    Image(systemName: "photo")
+                                        .foregroundStyle(.secondary)
+                                }
+                        } else {
+                            Rectangle()
+                                .fill(.quaternary.opacity(0.65))
+                        }
+                    }
+                    .task(id: targetURL) {
+                        await fetch(url: targetURL)
                     }
                 }
             }
@@ -271,18 +276,31 @@ struct CroppedImage: View {
 
     @MainActor
     private func fetch(url: URL) async {
-        failed = false
-        if let cached = await loader.cachedImage(for: url) {
+        if let cached = loader.cachedImageSync(for: url) {
             loadedImage = cached
+            loadedURL = url
+            failedURL = nil
             return
         }
+        if loadedURL == url, loadedImage != nil {
+            failedURL = nil
+            return
+        }
+        failedURL = nil
         loadedImage = nil
+        loadedURL = nil
         do {
-            loadedImage = try await loader.image(for: url)
+            let image = try await loader.image(for: url)
+            guard !Task.isCancelled else { return }
+            loadedImage = image
+            loadedURL = url
         } catch is CancellationError {
             return
         } catch {
-            failed = true
+            guard !Task.isCancelled else { return }
+            loadedImage = nil
+            loadedURL = nil
+            failedURL = url
         }
     }
 }
@@ -294,7 +312,8 @@ struct FullArtworkImage: View {
     @Environment(AppSettings.self) private var settings
     @State private var previewImage: CGImage?
     @State private var fullImage: CGImage?
-    @State private var failed = false
+    @State private var loadedKey: String?
+    @State private var failedKey: String?
 
     var body: some View {
         switch media {
@@ -303,12 +322,17 @@ struct FullArtworkImage: View {
                 .resizable()
                 .scaledToFit()
         case let .remote(preview, full):
+            let primaryTarget = settings.imageQuality == .dataSaver ? preview : full
+            let requestKey = "\(full.absoluteString)-\(settings.imageQuality.rawValue)"
+            let displayedImage = (loadedKey == requestKey ? (fullImage ?? previewImage) : nil)
+                ?? loader.cachedImageSync(for: primaryTarget)
+                ?? (settings.imageQuality == .balanced ? loader.cachedImageSync(for: preview) : nil)
             Group {
-                if let image = fullImage ?? previewImage {
+                if let image = displayedImage {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .scaledToFit()
-                } else if failed {
+                } else if failedKey == requestKey {
                     RoundedRectangle(cornerRadius: 16)
                         .fill(.quaternary)
                         .aspectRatio(0.75, contentMode: .fit)
@@ -323,37 +347,44 @@ struct FullArtworkImage: View {
                         .overlay { ProgressView() }
                 }
             }
-            .task(id: "\(full.absoluteString)-\(settings.imageQuality.rawValue)") {
-                await load(preview: preview, full: full, quality: settings.imageQuality)
+            .task(id: requestKey) {
+                await load(preview: preview, full: full, quality: settings.imageQuality, key: requestKey)
             }
         }
     }
 
     @MainActor
-    private func load(preview: URL, full: URL, quality: ImageQualityPreset) async {
-        failed = false
+    private func load(preview: URL, full: URL, quality: ImageQualityPreset, key: String) async {
+        failedKey = nil
         let primaryTarget = quality == .dataSaver ? preview : full
-        if let cachedPrimary = await loader.cachedImage(for: primaryTarget) {
+        if let cachedPrimary = loader.cachedImageSync(for: primaryTarget) {
             fullImage = cachedPrimary
             previewImage = cachedPrimary
+            loadedKey = key
             return
         }
         fullImage = nil
         previewImage = nil
+        loadedKey = key
         if quality == .balanced {
-            if let cachedPreview = await loader.cachedImage(for: preview) {
+            if let cachedPreview = loader.cachedImageSync(for: preview) {
                 previewImage = cachedPreview
             } else if preview != full {
-                previewImage = try? await loader.image(for: preview)
+                let loadedPreview = try? await loader.image(for: preview)
+                guard !Task.isCancelled else { return }
+                previewImage = loadedPreview
             }
         }
         do {
-            fullImage = try await loader.image(for: primaryTarget)
+            let loadedPrimary = try await loader.image(for: primaryTarget)
+            guard !Task.isCancelled else { return }
+            fullImage = loadedPrimary
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled else { return }
             if previewImage == nil {
-                failed = true
+                failedKey = key
             }
         }
     }

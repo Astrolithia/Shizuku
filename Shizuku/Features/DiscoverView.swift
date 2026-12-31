@@ -536,10 +536,23 @@ struct DiscoverView: View {
         }
         if selected == .spotlight {
             await library.loadSpotlightArticles(force: true)
+            await library.loadDiscover(.recommended, force: true)
+            if library.discoverError[.recommended] == nil {
+                index = 0
+            }
+        } else if selected == .novel {
+            await library.loadNovels(feed: .recommended, force: true)
+            await library.loadDiscover(.recommended, force: true)
+            if library.discoverError[.recommended] == nil {
+                index = 0
+            }
         } else if selectedTag != nil {
             await loadSelectedTagFeed()
         } else {
             await library.loadDiscover(selected, force: true)
+            if library.discoverError[selected] == nil {
+                index = 0
+            }
             if selected == .recommended {
                 await library.loadRecommendedUsers(force: true)
                 await library.loadTrendingTopics(force: true)
@@ -643,6 +656,7 @@ private struct DiscoverTopControls: View {
                 Label("刷新", systemImage: "arrow.clockwise")
                     .frame(width: 44, height: 44).contentShape(.rect)
             }
+            .accessibilityIdentifier("discoverRefreshButton")
             Button(action: onOpenAccount) {
                 Label(
                     isSignedIn ? "Pixiv 账号" : "登录 Pixiv",
@@ -685,6 +699,7 @@ private struct FeaturedArtwork: View {
         }
         .background {
             CroppedImage(media: work.media)
+                .id(work.media)
                 .overlay {
                     LinearGradient(
                         stops: [
@@ -761,7 +776,11 @@ private struct FeaturedArtwork: View {
                     if works.count > 1 {
                         VStack(spacing: 6) {
                             ForEach(works.indices.prefix(3), id: \.self) { i in
-                                Button { index = i } label: {
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        index = i
+                                    }
+                                } label: {
                                     CroppedImage(media: works[i].media)
                                         .frame(width: 36, height: 48)
                                         .clipShape(.rect(cornerRadius: 7))
@@ -775,6 +794,7 @@ private struct FeaturedArtwork: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(works[i].title)
+                                .accessibilityIdentifier("featuredThumb-\(i)")
                             }
                         }
                     }
@@ -828,7 +848,11 @@ private struct FeaturedArtwork: View {
                 Spacer()
                 HStack(spacing: 0) {
                     ForEach(works.indices.prefix(3), id: \.self) { i in
-                        Button { index = i } label: {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                index = i
+                            }
+                        } label: {
                             CroppedImage(media: works[i].media)
                                 .frame(width: 29, height: 39)
                                 .clipShape(.rect(cornerRadius: 6))
@@ -839,7 +863,9 @@ private struct FeaturedArtwork: View {
                                 }
                                 .frame(width: 44, height: 46).contentShape(.rect)
                         }
-                        .buttonStyle(.plain).accessibilityLabel(works[i].title)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(works[i].title)
+                        .accessibilityIdentifier("featuredThumb-\(i)")
                     }
                 }
             }
