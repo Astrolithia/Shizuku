@@ -1,0 +1,102 @@
+{
+  "name": "Shizuku",
+  "identifier": "com.astrolithia.shizuku.altstore",
+  "sourceURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json",
+  "subtitle": "iOS 第三方 Pixiv 客户端",
+  "description": "Shizuku（雫）官方 iOS 订阅源。每次发布 GitHub Release 后自动更新，支持 LCSign、AltStore、SideStore、Feather、LiveContainer 等工具直接订阅与更新安装。",
+  "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
+  "website": "https://github.com/Astrolithia/Shizuku",
+  "tintColor": "#165BDF",
+  "featuredApps": [
+    "com.astrolithia.Shizuku"
+  ],
+  "apps": [
+    {
+      "name": "Shizuku",
+      "bundleIdentifier": "com.astrolithia.Shizuku",
+      "developerName": "Astrolithia",
+      "subtitle": "第三方 Pixiv 客户端",
+      "localizedDescription": "Shizuku（雫）是基于 SwiftUI（iOS 26+ Liquid Glass）构建的第三方 Pixiv 客户端，支持 Pixiv OAuth PKCE 登录与多账号 Keychain 切换、插画/漫画/动图/小说浏览、Pixivision 特辑、多页全屏看图与长按原图保存、画师主页与社交评论、历史榜单、高级搜索、浏览历史、下载记录与本地内容过滤。",
+      "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
+      "tintColor": "#165BDF",
+      "category": "entertainment",
+      "version": "0.8.0",
+      "versionDate": "2026-12-31T06:26:09Z",
+      "versionDescription": "更新内容（M6 · 设置中心、本地记录与内容过滤 + 长按保存图片）\n\n- 设置中心与外观 / 画质 / 缓存管理：发现页顶部新增独立「设置」入口，支持外观模式（随系统 / 浅色 / 深色）、主题强调色（黑白极简 / 雫蓝 / 樱粉 / 堇紫 / 翡翠）、默认图片画质（原图 / 均衡 / 省流）持久化配置，以及图片内存与磁盘缓存实时统计和一键清理。\n- 多账号 Keychain 切换：接入多账号 Keychain 凭证保险箱，支持保存多个 Pixiv 账号并一键切换、查看与移除，同时保持当前活跃登录态隔离与持久。\n- 本地记录（浏览历史 & 下载任务）：自动记录浏览过的作品（支持搜索、跳转详情与清理）；新增下载任务中心，记录每次保存原图 / 多页批量保存 / 动图帧的进度、结果与失败原因。\n- 内容过滤与本地屏蔽列表：支持 R-18 与 AI 作品显示策略（显示 / 模糊遮罩 / 隐藏），以及标签、画师、作品 ID 本地屏蔽管理（同时支持在作品详情右上角菜单一键屏蔽）。\n- 全站长按图片保存菜单：在发现页头图与推荐网格、排行榜、收藏/动态/搜索结果网格、特辑作品、作品详情主图与多页缩略图、动图播放器以及全屏看图器中，均支持长按弹出原生菜单保存原图（单页 / 当前页 / 全部页 / 动图帧）、快捷收藏、复制作品 ID 与分享链接，并配有顶部全局 Toast 与失败提示。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（30/30）与 UI 冒烟测试（10/10，含设置/过滤及长按菜单测试），0 Swift 编译警告；并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`262059e225f0f04c7a90e47b3c1a6d5e24bd25b1`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.8.0/Shizuku-0.8.0-iOS.ipa",
+      "size": 11853127,
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryAddUsageDescription": "保存 Pixiv 原图到系统相册"
+        }
+      },
+      "versions": [
+        {
+          "version": "0.8.0",
+          "buildVersion": "8",
+          "date": "2026-12-31T06:26:09Z",
+          "localizedDescription": "更新内容（M6 · 设置中心、本地记录与内容过滤 + 长按保存图片）\n\n- 设置中心与外观 / 画质 / 缓存管理：发现页顶部新增独立「设置」入口，支持外观模式（随系统 / 浅色 / 深色）、主题强调色（黑白极简 / 雫蓝 / 樱粉 / 堇紫 / 翡翠）、默认图片画质（原图 / 均衡 / 省流）持久化配置，以及图片内存与磁盘缓存实时统计和一键清理。\n- 多账号 Keychain 切换：接入多账号 Keychain 凭证保险箱，支持保存多个 Pixiv 账号并一键切换、查看与移除，同时保持当前活跃登录态隔离与持久。\n- 本地记录（浏览历史 & 下载任务）：自动记录浏览过的作品（支持搜索、跳转详情与清理）；新增下载任务中心，记录每次保存原图 / 多页批量保存 / 动图帧的进度、结果与失败原因。\n- 内容过滤与本地屏蔽列表：支持 R-18 与 AI 作品显示策略（显示 / 模糊遮罩 / 隐藏），以及标签、画师、作品 ID 本地屏蔽管理（同时支持在作品详情右上角菜单一键屏蔽）。\n- 全站长按图片保存菜单：在发现页头图与推荐网格、排行榜、收藏/动态/搜索结果网格、特辑作品、作品详情主图与多页缩略图、动图播放器以及全屏看图器中，均支持长按弹出原生菜单保存原图（单页 / 当前页 / 全部页 / 动图帧）、快捷收藏、复制作品 ID 与分享链接，并配有顶部全局 Toast 与失败提示。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（30/30）与 UI 冒烟测试（10/10，含设置/过滤及长按菜单测试），0 Swift 编译警告；并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`262059e225f0f04c7a90e47b3c1a6d5e24bd25b1`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.8.0/Shizuku-0.8.0-iOS.ipa",
+          "size": 11853127,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.7.0",
+          "buildVersion": "7",
+          "date": "2026-12-31T05:21:09Z",
+          "localizedDescription": "更新内容（M5 · 漫画系列与小说模块）\n\n- 漫画系列目录与追更列表：接入 `/v1/illust/series`、`/v1/watchlist/manga` 及追更增删接口，作品详情页系列徽章支持一键直达系列目录并管理追更状态；发现页「漫画」分类与收藏页顶部新增「漫画追更」入口。\n- 小说流与搜索：接入 `/v1/novel/recommended`、`/v1/novel/ranking`（日榜/周榜）、`/v1/novel/follow`、`/v1/user/bookmarks/novel`、`/v1/novel/new` 与 `/v1/search/novel`，发现页「小说」频道与搜索页「小说」模式全面打通。\n- 站内分章小说阅读器：接入 `/webview/v2/novel` 正文解析器，支持 `[newpage]` 分页、`[chapter:...]` 章节标题、`[[rb:...>...] ]` 注音、外链与内嵌插图点击直达作品详情；支持字号/行距/随系统·暖纸·暗夜主题持久化、按作品记忆阅读进度及 `/v2/novel/series` 系列目录切章。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（26/26）与 UI 冒烟测试（8/8），并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收（4/4 全部通过）。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`3cd50adf922fd053bd8aa58883fb624654f86f3f`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.7.0/Shizuku-0.7.0-iOS.ipa",
+          "size": 11578275,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.6.0",
+          "buildVersion": "6",
+          "date": "2026-12-31T05:06:52Z",
+          "localizedDescription": "更新内容（M4 · 发现页特辑与推荐画师）\n\n- Pixivision 特辑：接入 `/v1/spotlight/articles` 列表与分页，发现页「特辑」升级为 Pixivision 特辑卡片流；新增基于 iOS 26 原生 `WebView` / `WebPage` 的站内特辑阅读器，自动拦截文章内 Pixiv 作品与画师链接直达站内详情页，并保留分享与外部 Safari 入口。\n- 推荐画师页：接入 `/v1/user/recommended`，发现页新增「推荐画师」横向预览条与全屏分页列表，支持直接跳转画师主页与代表作详情。\n- 按标签推荐：发现页「推荐 / 插画」顶部新增按标签推荐胶囊条，支持一键按标签加载精选推荐并跳转探索更多。\n- 实网体验打磨：修复长画师名下画师主页「关注」按钮文字换行问题，并优化暗色模式下白底 Pixivision 特辑阅读器的导航栏标题对比度。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（23/23）与 UI 冒烟测试（7/7），并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收（4/4 全部通过）。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`678bc3093be898acce5fafa1c87660c15f94aa96`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.6.0/Shizuku-0.6.0-iOS.ipa",
+          "size": 11186322,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.5.0",
+          "buildVersion": "5",
+          "date": "2026-12-31T04:30:17Z",
+          "localizedDescription": "更新内容（M3 · 搜索增强与排行榜补全）\n\n- 搜索自动补全：接入 `/v2/search/autocomplete`，输入关键词实时防抖展示标签建议胶囊，点击一键填充并搜索。\n- 高级搜索筛选与热门预览：新增筛选弹窗（匹配目标、排序方式、AI 作品过滤、作品类型、`users入り` 收藏门槛与日期范围），接入 `/v1/search/popular-preview/illust` 在结果顶部展示横向热门预览精选条；搜索框常驻展示无需下拉。\n- 画师搜索与 ID / 链接直达：接入 `/v1/search/user` 支持画师卡片分页浏览；输入纯数字 ID 或粘贴 Pixiv 作品/画师链接时提供「直达作品」「直达画师」一键跳转（接入 `/v1/illust/detail`）。\n- 排行榜补全：扩展至 8 种常规榜单（日/周/月/男性向/女性向/新人/原创/AI 日榜）+ 默认关闭的 5 种 R-18 榜单开关，新增历史日期选择弹窗按 `YYYY-MM-DD` 回溯历史榜单。\n- 验收状态：通过 `iPhone 17 Pro` 全量单测（20/20）与 UI 冒烟测试（6/6），并通过 `iPhone 18 Pro` 真实 Pixiv 账号 Skydive 只读实网验收（6/6 全部通过）。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`69a27d045b67f4fad579a3ae9fe3aa44b87c7a8a`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.5.0/Shizuku-0.5.0-iOS.ipa",
+          "size": 10998475,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.4.0",
+          "buildVersion": "4",
+          "date": "2026-12-31T04:14:09Z",
+          "localizedDescription": "更新内容（M2 · 画师主页与社交闭环）\n\n- 画师主页与关注/粉丝：接入 `/v1/user/detail`、`/v1/user/illusts`、`/v1/user/following`、`/v1/user/follower` 与 `/v1/user/follow/detail`，展示封面、头像、简介与资料胶囊，支持公开关注、非公开（私密）关注与取消关注，支持插画/漫画切换分页及关注/粉丝列表浏览。\n- 评论系统：接入 `/v3/illust/comments`、`/v2/illust/comment/replies` 与 `/v1/illust/comment/add`，详情页新增评论入口弹窗，支持分页浏览、楼中楼回复展开、点击头像进入画师主页，以及直接发表评论和回复评论。\n- 收藏增强：接入 `/v2/illust/bookmark/detail` 与 `/v1/user/bookmark-tags/illust`，支持公开/非公开（私密）收藏切换、推荐标签勾选与自定义收藏标签；收藏页支持按公开/非公开与收藏标签筛选，动态页支持全部/公开关注/非公开关注筛选。\n- 工程与验收规范：在 `AGENTS.md` 中补充双模拟器隔离与 Skydive 真号实网只读验收流程（M1 + M2 已通过真号实网验收）。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`794fbf2d73e815c25fa466b77c9e3e8056e7658a`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.4.0/Shizuku-0.4.0-iOS.ipa",
+          "size": 10795689,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.3.0",
+          "buildVersion": "3",
+          "date": "2026-12-31T03:53:38Z",
+          "localizedDescription": "更新内容（M1 · 作品详情与媒体闭环）\n\n- 多图作品浏览：完整解析 Pixiv `meta_pages`，详情页支持多页缩略图条切页与实时页码指示。\n- 原图全屏查看器：新增全屏原图查看器，支持双指缩放、双击放大/复位、拖拽浏览、多页滑动切换、底部缩略图联动与下滑关闭。\n- 完整作品元信息：新增 HTML 简介富文本解析（换行、HTML 实体、粗体与可点击外链），展示尺寸、浏览数、收藏数、AI 生成与分级标识，支持一键复制作品 ID 与系统分享。\n- 原图保存到相册：支持单张原图保存及多图作品一键批量保存到系统相册（已配置相册写入权限说明）。\n- Ugoira 动图播放：接入 `/v1/ugoira/metadata` 与纯 Swift ZIP（Stored/Deflate）解包，支持按帧延迟播放、暂停/继续、进度控制与保存当前帧。\n- 开发路线图：新增 `docs/roadmap.md` 明确 M1–M7 功能与 Phase 2 优化规划。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`60e5c6d8c67c3b797f9d7e929569ea4b6746bffd`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.3.0/Shizuku-0.3.0-iOS.ipa",
+          "size": 10316827,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.2.0",
+          "buildVersion": "2",
+          "date": "2026-12-31T03:27:25Z",
+          "localizedDescription": "更新内容\n\n- 搭建基于 SwiftUI（iOS 26+ Liquid Glass）的 Shizuku · 雫 原生 iOS 应用，延续 Shiori 风格并内置蓝滴「雫」玻璃图标。\n- 接入 Pixiv OAuth 2.0（PKCE S256）登录（通过系统 `ASWebAuthenticationSession` 回调 `pixiv://account/login`），支持 Refresh Token 备用登录、Keychain 持久化与令牌自动刷新重试。\n- 接入真实 Pixiv 推荐流（插画、漫画、新作）、排行榜（日榜 / 周榜 / 月榜 / 新人榜 / 原创榜）、关注动态、收藏、搜索热门标签与相关作品接口，以及带 `Referer` 的图片加载缓存。\n- 未登录状态保留本地示例预览，支持离线体验界面与基础交互。\n\n安装与校验说明\n\n- 架构与系统要求：`arm64`，iOS 26.0 及以上。\n- 签名状态：未签名 IPA，需使用 AltStore / SideStore / TrollStore 或开发者证书自行签名侧载。\n- 构建提交：`fb41dd134c202e50cca48d426abb5ef998e4cd0e`\n- 安装前请对照 `SHA256SUMS.txt` 校验安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.2.0/Shizuku-0.2.0-iOS.ipa",
+          "size": 10114391,
+          "minOSVersion": "26.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
