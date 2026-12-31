@@ -264,6 +264,30 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["openFeatured"].waitForExistence(timeout: 5))
     }
 
+    func testDiscoverDefaultsToTwoColumnWaterfall() {
+        let app = launch()
+        app.swipeUp()
+
+        let first = app.buttons["work-102"]
+        let second = app.buttons["work-103"]
+        let third = app.buttons["work-104"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        XCTAssertTrue(third.waitForExistence(timeout: 5))
+
+        let left = first.frame
+        let right = second.frame
+        let next = third.frame
+        XCTAssertEqual(left.minY, right.minY, accuracy: 1)
+        XCTAssertEqual(left.width, right.width, accuracy: 1)
+        XCTAssertLessThan(left.maxX, right.minX)
+        // 102 is portrait, 103 is landscape. 104 should fill the space below 103.
+        XCTAssertEqual(left.height - right.height, (left.width - 6) * 2 / 3, accuracy: 3)
+        XCTAssertEqual(right.minX, next.minX, accuracy: 1)
+        XCTAssertEqual(next.minY - right.maxY, 10, accuracy: 1)
+        XCTAssertLessThan(next.minY, left.maxY)
+    }
+
     func testLongPressImageContextMenu() {
         let app = launch()
 

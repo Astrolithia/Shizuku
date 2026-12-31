@@ -1,42 +1,41 @@
 import SwiftUI
 
 struct ArtworkGrid: View {
+    static let defaultColumns = 2
+
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppSettings.self) private var settings
     let works: [Artwork]
-    var columns = 3
+    var columns = Self.defaultColumns
     var firstRank: Int?
     var isLoadingMore = false
     var onLoadMore: (() -> Void)?
 
-    private var filteredWorks: [Artwork] {
-        settings.visibleWorks(from: works)
-    }
+    @State private var gridWidth: CGFloat = 0
+    @ScaledMetric(relativeTo: .footnote) private var captionHeight: CGFloat = 31
 
     var body: some View {
-        let count = typeSize.isAccessibilitySize ? 1 : columns
-        let displayed = filteredWorks
+        let displayed = settings.visibleWorks(from: works)
+        let count = typeSize.isAccessibilitySize ? 1 : max(1, columns)
+        let columnWidth = (gridWidth - CGFloat(count - 1) * 6) / CGFloat(count)
+        let lanes = ArtworkWaterfall.distribute(
+            displayed, columns: count, imageWidth: max(1, columnWidth - 6),
+            // Two text lines, padding, and the gap to the next card.
+            overhead: captionHeight + 16 + 10
+        )
+
         VStack(spacing: 12) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: count), spacing: 10) {
-                ForEach(Array(displayed.enumerated()), id: \.element.id) { index, work in
-                    NavigationLink(value: work) {
-                        ArtworkCard(
-                            work: work,
-                            rank: firstRank.map { $0 + index },
-                            blurReason: settings.blurReason(for: work)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
-                    .artworkImageContextMenu(work: work)
-                    .accessibilityIdentifier("work-\(work.id)")
-                    .onAppear {
-                        if index >= max(displayed.count - 4, 0) {
-                            onLoadMore?()
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(lanes.indices, id: \.self) { column in
+                    LazyVStack(spacing: 10) {
+                        ForEach(lanes[column]) { item in
+                            card(item, total: displayed.count)
                         }
                     }
+                    .frame(minWidth: 0, maxWidth: .infinity)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
             .padding(.horizontal, 15)
 
             if isLoadingMore {
@@ -45,17 +44,61 @@ struct ArtworkGrid: View {
             }
         }
     }
+
+    private func card(_ item: ArtworkWaterfall.Item, total: Int) -> some View {
+        NavigationLink(value: item.work) {
+            ArtworkCard(
+                work: item.work,
+                aspectRatio: item.aspectRatio,
+                rank: firstRank.map { $0 + item.index },
+                blurReason: settings.blurReason(for: item.work)
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
+        .artworkImageContextMenu(work: item.work)
+        .accessibilityIdentifier("work-\(item.id)")
+        .onAppear {
+            if item.index >= total - 4 { onLoadMore?() }
+        }
+    }
+}
+
+enum ArtworkWaterfall {
+    struct Item: Identifiable {
+        let work: Artwork
+        let index: Int
+        var id: Int { work.id }
+        var aspectRatio: CGFloat {
+            guard work.width > 0, work.height > 0 else { return 0.75 }
+            return CGFloat(work.width) / CGFloat(work.height)
+        }
+    }
+
+    // Reserve space from metadata before loading images. Appending a page never moves earlier works.
+    static func distribute(_ works: [Artwork], columns: Int, imageWidth: CGFloat, overhead: CGFloat) -> [[Item]] {
+        var lanes = Array(repeating: [Item](), count: columns)
+        var heights = Array(repeating: CGFloat.zero, count: columns)
+        for (index, work) in works.enumerated() {
+            let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            let item = Item(work: work, index: index)
+            lanes[column].append(item)
+            heights[column] += imageWidth / item.aspectRatio + overhead
+        }
+        return lanes
+    }
 }
 
 private struct ArtworkCard: View {
     @Environment(Library.self) private var library
     let work: Artwork
+    let aspectRatio: CGFloat
     let rank: Int?
     let blurReason: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.aspectRatio(rank == nil ? 0.74 : 0.84, contentMode: .fit)
+            Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay {
                     CroppedImage(media: work.media)
                         .blur(radius: blurReason == nil ? 0 : 16)

@@ -4,6 +4,37 @@ import Testing
 
 @Suite("M4 发现页特辑与推荐画师")
 struct M4DiscoverExtrasTests {
+    @Test("瀑布流按最短列补位，分页后保留已有作品位置与原始排名")
+    func waterfallPagination() {
+        let works = Array(SampleCatalog().works.dropFirst())
+        func layout(_ items: [Artwork], columns: Int) -> [[ArtworkWaterfall.Item]] {
+            ArtworkWaterfall.distribute(items, columns: columns, imageWidth: 160, overhead: 57)
+        }
+
+        let firstPage = layout(Array(works.prefix(3)), columns: 2)
+        #expect(firstPage.map { $0.map(\.id) } == [[102], [103, 104]])
+        let all = layout(works, columns: 2)
+        for column in firstPage.indices {
+            #expect(all[column].map(\.id).starts(with: firstPage[column].map(\.id)))
+        }
+        for columns in 1...3 {
+            let lanes = layout(works, columns: columns)
+            #expect(lanes.count == columns)
+            let ordered = lanes.flatMap { $0 }.sorted { $0.index < $1.index }
+            #expect(ordered.map(\.id) == works.map(\.id))
+            #expect(ordered.map(\.index) == Array(works.indices))
+        }
+    }
+
+    @Test("瀑布流在缺少尺寸时回退到 3:4，空列表不产生卡片")
+    func waterfallFallback() {
+        let invalid = Artwork(id: 1, image: "mist", title: "", artist: "", date: "", tags: [], width: 0, height: -1)
+        let item = ArtworkWaterfall.Item(work: invalid, index: 0)
+        #expect(item.aspectRatio == 0.75)
+        let empty = ArtworkWaterfall.distribute([], columns: 2, imageWidth: 160, overhead: 57)
+        #expect(empty.map(\.count) == [0, 0])
+    }
+
     @Test("Pixivision 特辑列表与分页接口解码")
     func spotlightArticlesDecodingAndPaging() async throws {
         let session = MockURLProtocol.makeSession { request in

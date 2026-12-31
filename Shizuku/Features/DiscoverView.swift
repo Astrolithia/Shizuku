@@ -8,7 +8,7 @@ struct DiscoverView: View {
     @State private var tagLoading = false
     @State private var tagError: String?
     @State private var index = 0
-    @AppStorage("grid.columns") private var columns = 3
+    @AppStorage("grid.columns") private var columns = ArtworkGrid.defaultColumns
 
     let onOpenAccount: () -> Void
     let onOpenSettings: () -> Void
