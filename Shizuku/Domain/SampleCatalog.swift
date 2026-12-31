@@ -33,7 +33,7 @@ struct SampleCatalog: ArtworkCatalog {
             image: "azur",
             extraImages: ["night"],
             title: "Blue hour",
-            caption: "日落之后到入夜之前的蓝色时刻。",
+            caption: "日落之后到入夜之前的蓝色时刻，天际线与海面之间短暂出现深钴蓝与暖橘色交织的渐变。<br />本次练习重点记录了海风吹过堤岸时的反光层次、远景云层的冷暖过渡以及海岸灯塔初亮时的氛围变化。<br />更多同类光影速写与完整设定整理在 <a href=\"https://www.pixiv.net/\">Pixiv 作品集主页</a>，欢迎留言交流构图与配色想法。",
             artist: "nagi",
             date: "7 月 25 日",
             tags: ["星空", "海边"],

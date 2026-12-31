@@ -74,6 +74,89 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testArtworkDetailCaptionTruncationAndMultiPageSemantics() {
+        let app = launch()
+
+        // 1. Work 101: short caption WITH newlines (<= 4 lines) -> no false expand button
+        tap(app, "openFeatured")
+        XCTAssertTrue(app.staticTexts["detailCaption"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["detailCaptionToggle"].exists)
+
+        // Multi-page semantics on Detail -> switch to page 2 -> open Fullscreen -> switch to page 3 -> close -> synced back to Detail
+        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
+
+        let detailThumb0 = app.buttons["detailPageThumb-0"].firstMatch
+        let detailThumb1 = app.buttons["detailPageThumb-1"].firstMatch
+        let detailThumb2 = app.buttons["detailPageThumb-2"].firstMatch
+        XCTAssertTrue(detailThumb0.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailThumb0.value as? String, "已选中")
+        XCTAssertEqual(detailThumb1.value as? String, "未选中")
+
+        detailThumb1.tap()
+        let selectedPredicate = NSPredicate(format: "value == %@", "已选中")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: detailThumb1)], timeout: 5),
+            .completed
+        )
+
+        tap(app, "openMultiPageViewer")
+        let viewerIndicator = app.staticTexts["viewerPageIndicator"]
+        XCTAssertTrue(viewerIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewerIndicator.label, "2 / 3")
+
+        let viewerThumb1 = app.buttons["viewerPageThumb-1"].firstMatch
+        let viewerThumb2 = app.buttons["viewerPageThumb-2"].firstMatch
+        XCTAssertTrue(viewerThumb1.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewerThumb1.value as? String, "已选中")
+        XCTAssertEqual(viewerThumb2.value as? String, "未选中")
+
+        viewerThumb2.tap()
+        let page3Predicate = NSPredicate(format: "label == %@", "3 / 3")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: page3Predicate, object: viewerIndicator)], timeout: 5),
+            .completed
+        )
+        XCTAssertEqual(viewerThumb2.value as? String, "已选中")
+
+        // Dismiss fullscreen -> Detail should stay synced on page 3 ("3 / 3")
+        tap(app, "viewerCloseButton")
+        let detailIndicator = app.staticTexts["detailPageIndicator"]
+        XCTAssertTrue(detailIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailIndicator.label, "3 / 3")
+        XCTAssertEqual(detailThumb2.value as? String, "已选中")
+
+        // 2. Navigate back and open Work 103 (caption > 4 lines with link) -> toggle expand & smooth collapse
+        app.navigationBars.buttons.firstMatch.tap()
+        app.swipeUp()
+        tap(app, "work-103")
+        XCTAssertTrue(app.staticTexts["detailCaption"].waitForExistence(timeout: 5))
+
+        let captionToggle = app.buttons["detailCaptionToggle"].firstMatch
+        XCTAssertTrue(captionToggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(captionToggle.label, "展开全部简介")
+        let collapsedHeight = app.staticTexts["detailCaption"].frame.height
+
+        captionToggle.tap()
+        let collapseLabelPredicate = NSPredicate(format: "label == %@", "收起简介")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: collapseLabelPredicate, object: captionToggle)], timeout: 5),
+            .completed
+        )
+        let expandedHeight = app.staticTexts["detailCaption"].frame.height
+        XCTAssertGreaterThan(expandedHeight, collapsedHeight + 8)
+
+        captionToggle.tap()
+        let expandLabelPredicate = NSPredicate(format: "label == %@", "展开全部简介")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: expandLabelPredicate, object: captionToggle)], timeout: 5),
+            .completed
+        )
+        let recollapsedHeight = app.staticTexts["detailCaption"].frame.height
+        XCTAssertLessThan(recollapsedHeight, expandedHeight - 8)
+    }
+
     func testArtistProfileRedesignInfoSheetAndScrollSwipeLatency() {
         let app = launch()
         tap(app, "openFeatured")
@@ -191,11 +274,157 @@ final class SmokeTests: XCTestCase {
 
         app.navigationBars.buttons.firstMatch.tap()
         tap(app, "收藏")
-        let collectionPicker = app.segmentedControls["collectionVisibilityPicker"]
-        XCTAssertTrue(collectionPicker.waitForExistence(timeout: 5))
-        collectionPicker.buttons["非公开收藏"].tap()
+        tap(app, "collectionVisibilityTab-private")
         tap(app, "bookmarkTagFilter-最爱")
         XCTAssertTrue(app.buttons["work-101"].waitForExistence(timeout: 5))
+    }
+
+    func testCollectionEditorialTabsAndHorizontalSwipe() {
+        let app = launch()
+
+        // 1. 动态页：编辑感下划线标签 + 左右滑动切换（全部 -> 公开关注 -> 非公开关注 -> 全部）
+        tap(app, "动态")
+        let allTab = app.buttons["followingScopeTab-all"].firstMatch
+        let publicTab = app.buttons["followingScopeTab-public"].firstMatch
+        let privateTab = app.buttons["followingScopeTab-private"].firstMatch
+        XCTAssertTrue(allTab.waitForExistence(timeout: 5))
+        XCTAssertEqual(allTab.value as? String, "已选中")
+
+        let swipeRightStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.55))
+        let swipeLeftEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.55))
+
+        // 左滑 -> 公开关注
+        swipeRightStart.press(forDuration: 0.03, thenDragTo: swipeLeftEnd)
+        let selectedPredicate = NSPredicate(format: "value == %@", "已选中")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: publicTab)], timeout: 5),
+            .completed
+        )
+
+        // 继续左滑 -> 非公开关注
+        swipeRightStart.press(forDuration: 0.03, thenDragTo: swipeLeftEnd)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: privateTab)], timeout: 5),
+            .completed
+        )
+
+        // 点击「全部」标签直达回到首项
+        allTab.tap()
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: allTab)], timeout: 5),
+            .completed
+        )
+
+        // 2. 收藏页：编辑感下划线标签 + 左右滑动切换（公开收藏 <-> 非公开收藏）
+        tap(app, "收藏")
+        let pubBookmarkTab = app.buttons["collectionVisibilityTab-public"].firstMatch
+        let privBookmarkTab = app.buttons["collectionVisibilityTab-private"].firstMatch
+        XCTAssertTrue(pubBookmarkTab.waitForExistence(timeout: 5))
+        XCTAssertEqual(pubBookmarkTab.value as? String, "已选中")
+
+        swipeRightStart.press(forDuration: 0.03, thenDragTo: swipeLeftEnd)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: privBookmarkTab)], timeout: 5),
+            .completed
+        )
+
+        swipeLeftEnd.press(forDuration: 0.03, thenDragTo: swipeRightStart)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selectedPredicate, object: pubBookmarkTab)], timeout: 5),
+            .completed
+        )
+    }
+
+    func testDiscoverDoubleTapScrollToTopAndRefresh() {
+        let app = launch()
+        let heroTitle = app.staticTexts["featuredArtworkTitle"].firstMatch
+        XCTAssertTrue(heroTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(heroTitle.label, "夏の彼方")
+        let heroBefore = app.buttons["openFeatured"].firstMatch
+        XCTAssertTrue(heroBefore.waitForExistence(timeout: 5))
+        let initialHeroY = heroBefore.frame.minY
+
+        // 先大幅向下滚动，确保不在顶部
+        app.swipeUp()
+        app.swipeUp()
+        let scrolledCard = app.buttons["work-106"].firstMatch
+        XCTAssertTrue(scrolledCard.waitForExistence(timeout: 5))
+
+        // 双击底部「发现」Tab：应平滑回到顶部并刷新发现页（离线示例切换到「夕暮れの街」）
+        let discoverTab = app.tabBars.buttons["发现"].firstMatch
+        XCTAssertTrue(discoverTab.waitForExistence(timeout: 5))
+        discoverTab.doubleTap()
+
+        let refreshedPredicate = NSPredicate(format: "label == %@", "夕暮れの街")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: refreshedPredicate, object: heroTitle)], timeout: 5),
+            .completed
+        )
+
+        let heroAfter = app.buttons["openFeatured"].firstMatch
+        XCTAssertTrue(heroAfter.waitForExistence(timeout: 5))
+        let returnedToTop = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                abs(heroAfter.frame.minY - initialHeroY) <= 48
+            },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [returnedToTop], timeout: 5), .completed)
+    }
+
+    func testArtworkDetailHorizontalPagingAndPullToViewer() {
+        let app = launch()
+        tap(app, "openFeatured")
+
+        let detailIndicator = app.staticTexts["detailPageIndicator"]
+        XCTAssertTrue(detailIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailIndicator.label, "1 / 3")
+
+        // 1. 在详情页大图上直接左右滑动翻页（1/3 -> 2/3 -> 3/3 -> 2/3）
+        let heroRight = app.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.32))
+        let heroLeft = app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.32))
+
+        heroRight.press(forDuration: 0.03, thenDragTo: heroLeft)
+        let page2Predicate = NSPredicate(format: "label == %@", "2 / 3")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: page2Predicate, object: detailIndicator)], timeout: 5),
+            .completed
+        )
+
+        heroRight.press(forDuration: 0.03, thenDragTo: heroLeft)
+        let page3Predicate = NSPredicate(format: "label == %@", "3 / 3")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: page3Predicate, object: detailIndicator)], timeout: 5),
+            .completed
+        )
+
+        heroLeft.press(forDuration: 0.03, thenDragTo: heroRight)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: page2Predicate, object: detailIndicator)], timeout: 5),
+            .completed
+        )
+
+        // 2. 在详情页顶部持续下拉，打开当前页（第 2 页）全屏大图
+        let pullStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+        let pullEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
+        pullStart.press(forDuration: 0.05, thenDragTo: pullEnd)
+
+        let viewerIndicator = app.staticTexts["viewerPageIndicator"]
+        XCTAssertTrue(viewerIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewerIndicator.label, "2 / 3")
+
+        // 3. 在全屏大图里直接左右滑动翻到第 3 页，关闭后详情页保持同步
+        let viewerRight = app.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.5))
+        let viewerLeft = app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.5))
+        viewerRight.press(forDuration: 0.03, thenDragTo: viewerLeft)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: page3Predicate, object: viewerIndicator)], timeout: 5),
+            .completed
+        )
+
+        tap(app, "viewerCloseButton")
+        XCTAssertTrue(detailIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailIndicator.label, "3 / 3")
     }
 
     func testSearchEnhancementsAndRankingHistory() {
@@ -380,7 +609,9 @@ final class SmokeTests: XCTestCase {
 
     func testWaterfallColumnSwitchPersistenceAndDetailReturn() {
         var app = launch()
-        app.swipeUp()
+        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
 
         // 1. 默认两列，切换为三列后应同行展示 3 张无重叠卡片，且标题不大幅跳动
         let toggle = app.buttons["gridColumnToggleButton"].firstMatch

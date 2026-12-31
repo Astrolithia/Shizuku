@@ -4,10 +4,13 @@ import UIKit
 struct ArtworkViewerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pixivImageLoader) private var loader
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(LocalRecordsStore.self) private var records
 
     let work: Artwork
     let initialPage: Int
+    var onPageChange: ((Int) -> Void)? = nil
 
     @State private var currentPage: Int
     @State private var showChrome = true
@@ -15,9 +18,10 @@ struct ArtworkViewerView: View {
     @State private var statusBanner: String?
     @State private var saveError: String?
 
-    init(work: Artwork, initialPage: Int = 0) {
+    init(work: Artwork, initialPage: Int = 0, onPageChange: ((Int) -> Void)? = nil) {
         self.work = work
         self.initialPage = initialPage
+        self.onPageChange = onPageChange
         let clamped = min(max(initialPage, 0), max(work.allPages.count - 1, 0))
         _currentPage = State(initialValue: clamped)
     }
@@ -67,6 +71,9 @@ struct ArtworkViewerView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
+            .onChange(of: currentPage) { _, next in
+                onPageChange?(next)
+            }
 
             if showChrome {
                 VStack {
@@ -110,12 +117,16 @@ struct ArtworkViewerView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             if pages.count > 1 {
-                Text("\(currentPage + 1) / \(pages.count)")
+                Text(ArtworkPageSelectionSemantics.indicatorLabel(page: currentPage, total: pages.count))
                     .font(.subheadline.bold()).monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .glassEffect()
+                    .accessibilityValue(
+                        ArtworkPageSelectionSemantics.indicatorAccessibilityValue(page: currentPage, total: pages.count)
+                    )
+                    .accessibilityHint("多页作品页码")
                     .accessibilityIdentifier("viewerPageIndicator")
             }
 
@@ -173,21 +184,24 @@ struct ArtworkViewerView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(Array(pages.enumerated()), id: \.offset) { index, media in
+                        let isSelected = index == currentPage
                         Button {
-                            withAnimation(.snappy) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                                 currentPage = index
                             }
                         } label: {
-                            CroppedImage(media: media)
-                                .frame(width: 40, height: 52)
-                                .clipShape(.rect(cornerRadius: 7))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .stroke(index == currentPage ? .white : .white.opacity(0.25), lineWidth: index == currentPage ? 2 : 0.8)
-                                }
+                            ArtworkPageThumbnailCard(
+                                media: media,
+                                pageNumber: index + 1,
+                                isSelected: isSelected,
+                                size: CGSize(width: 42, height: 54),
+                                cornerRadius: 8,
+                                onDarkSurface: true,
+                                increasedContrast: colorSchemeContrast == .increased
+                            )
                         }
                         .buttonStyle(.plain)
-                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 7))
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 8))
                         .contextMenu {
                             Button("保存第 \(index + 1) 页原图", systemImage: "square.and.arrow.down") {
                                 Task { await savePage(at: index) }
@@ -197,7 +211,17 @@ struct ArtworkViewerView: View {
                             }
                         }
                         .id(index)
-                        .accessibilityLabel("第 \(index + 1) 页")
+                        .accessibilityLabel(
+                            ArtworkPageSelectionSemantics.thumbnailAccessibilityLabel(page: index, total: pages.count)
+                        )
+                        .accessibilityValue(
+                            ArtworkPageSelectionSemantics.thumbnailAccessibilityValue(isSelected: isSelected)
+                        )
+                        .accessibilityHint(
+                            ArtworkPageSelectionSemantics.thumbnailAccessibilityHint(page: index, isSelected: isSelected)
+                        )
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("viewerPageThumb-\(index)")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -207,8 +231,11 @@ struct ArtworkViewerView: View {
             .background(.black.opacity(0.45), in: .capsule)
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
+            .onAppear {
+                proxy.scrollTo(currentPage, anchor: .center)
+            }
             .onChange(of: currentPage) { _, next in
-                withAnimation(.snappy) {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                     proxy.scrollTo(next, anchor: .center)
                 }
             }
@@ -280,6 +307,10 @@ private struct ZoomableArtworkPage<MenuContent: View>: View {
     @State private var lastOffset: CGSize = .zero
     @State private var dismissDragY: CGFloat = 0
 
+    private var isZoomed: Bool {
+        scale > 1.05
+    }
+
     var body: some View {
         GeometryReader { proxy in
             FullArtworkImage(media: media)
@@ -290,7 +321,39 @@ private struct ZoomableArtworkPage<MenuContent: View>: View {
                 .offset(x: offset.width, y: offset.height + dismissDragY)
                 .contentShape(.rect)
                 .gesture(magnifyGesture)
-                .simultaneousGesture(dragGesture(in: proxy.size))
+                .gesture(
+                    ViewerDirectionalPanGesture(
+                        isZoomed: isZoomed,
+                        onChanged: { translation in
+                            if isZoomed {
+                                let maxX = (proxy.size.width * (scale - 1)) / 2
+                                let maxY = (proxy.size.height * (scale - 1)) / 2
+                                let rawX = lastOffset.width + translation.width
+                                let rawY = lastOffset.height + translation.height
+                                offset = CGSize(
+                                    width: min(max(rawX, -maxX), maxX),
+                                    height: min(max(rawY, -maxY), maxY)
+                                )
+                            } else if translation.height > 0 {
+                                dismissDragY = translation.height
+                            }
+                        },
+                        onEnded: { translation, velocity in
+                            if isZoomed {
+                                lastOffset = offset
+                            } else if dismissDragY > 110 || velocity.y > 700 || translation.height > 140 {
+                                onDismissGesture()
+                            } else {
+                                withAnimation(.spring(duration: 0.25)) { dismissDragY = 0 }
+                            }
+                        },
+                        onCancelled: {
+                            if !isZoomed {
+                                withAnimation(.spring(duration: 0.25)) { dismissDragY = 0 }
+                            }
+                        }
+                    )
+                )
                 .onTapGesture(count: 2) {
                     withAnimation(.spring(duration: 0.25)) {
                         if scale > 1.05 {
@@ -320,38 +383,84 @@ private struct ZoomableArtworkPage<MenuContent: View>: View {
             }
     }
 
-    private func dragGesture(in size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                if scale > 1.05 {
-                    let maxX = (size.width * (scale - 1)) / 2
-                    let maxY = (size.height * (scale - 1)) / 2
-                    let rawX = lastOffset.width + value.translation.width
-                    let rawY = lastOffset.height + value.translation.height
-                    offset = CGSize(
-                        width: min(max(rawX, -maxX), maxX),
-                        height: min(max(rawY, -maxY), maxY)
-                    )
-                } else if abs(value.translation.height) > abs(value.translation.width) && value.translation.height > 0 {
-                    dismissDragY = value.translation.height
-                }
-            }
-            .onEnded { value in
-                if scale > 1.05 {
-                    lastOffset = offset
-                } else if dismissDragY > 110 || value.predictedEndTranslation.height > 200 {
-                    onDismissGesture()
-                } else {
-                    withAnimation(.spring(duration: 0.25)) { dismissDragY = 0 }
-                }
-            }
-    }
-
     private func resetZoom() {
         scale = 1
         lastScale = 1
         offset = .zero
         lastOffset = .zero
         dismissDragY = 0
+    }
+}
+
+/// Directional UIPanGestureRecognizer that yields ALL horizontal swipes to `TabView(.page)`
+/// when unzoomed (`isZoomed == false`), activating only for clear downward dismiss drags,
+/// while allowing full 2D panning when zoomed in.
+private struct ViewerDirectionalPanGesture: UIGestureRecognizerRepresentable {
+    let isZoomed: Bool
+    let onChanged: (CGSize) -> Void
+    let onEnded: (CGSize, CGPoint) -> Void
+    let onCancelled: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator(isZoomed: isZoomed)
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isZoomed = isZoomed
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let point = recognizer.translation(in: recognizer.view)
+        let translation = CGSize(width: point.x, height: point.y)
+        switch recognizer.state {
+        case .began, .changed:
+            onChanged(translation)
+        case .ended:
+            let velocity = recognizer.velocity(in: recognizer.view)
+            onEnded(translation, velocity)
+        case .cancelled, .failed:
+            onCancelled()
+        default:
+            break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isZoomed: Bool
+
+        init(isZoomed: Bool) {
+            self.isZoomed = isZoomed
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  let view = pan.view else {
+                return false
+            }
+            if isZoomed {
+                return true
+            }
+            let velocity = pan.velocity(in: view)
+            // When unzoomed, ONLY recognize downward vertical drags so horizontal
+            // manga/multi-page swiping goes straight to TabView(.page) with zero conflict.
+            return velocity.y > 0 && abs(velocity.y) > abs(velocity.x) * 1.4
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
     }
 }

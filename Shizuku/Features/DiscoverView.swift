@@ -3,6 +3,7 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Library.self) private var library
     @State private var selected: DiscoverFeedKind
     @State private var selectedTag: String?
@@ -11,18 +12,25 @@ struct DiscoverView: View {
     @State private var tagError: String?
     @State private var index = 0
     @State private var paneWidth: CGFloat = 0
+    @State private var isDoubleTapRefreshing = false
+    @State private var doubleTapHapticTick = 0
     @AppStorage("grid.columns") private var columns = ArtworkGrid.defaultColumns
     @AppStorage("grid.regular.columns") private var regularColumnsOverride = 0
 
+    let scrollRefreshToken: Int
     let onOpenAccount: () -> Void
     let onOpenSettings: () -> Void
 
+    private static let topAnchorID = "discoverHeroTop"
+
     init(
         initialFeed: DiscoverFeedKind = .recommended,
+        scrollRefreshToken: Int = 0,
         onOpenAccount: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void
     ) {
         _selected = State(initialValue: initialFeed)
+        self.scrollRefreshToken = scrollRefreshToken
         self.onOpenAccount = onOpenAccount
         self.onOpenSettings = onOpenSettings
     }
@@ -86,58 +94,73 @@ struct DiscoverView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if !activeWorks.isEmpty {
-                    FeaturedArtwork(
-                        works: activeWorks,
-                        index: Binding(
-                            get: { featuredIndex },
-                            set: { index = $0 }
-                        ),
-                        isLiveMode: library.isLiveMode,
-                        isWideHero: ShizukuGridLayout.usesWideHero(
-                            paneWidth: paneWidth,
-                            isRegularWidth: horizontalSizeClass == .regular
-                        ),
-                        onRefresh: {
-                            Task { await refreshActiveSection() }
-                        },
-                        onOpenAccount: onOpenAccount,
-                        onOpenSettings: onOpenSettings
-                    )
-                } else {
-                    topBarFallback
-                }
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Group {
+                        if !activeWorks.isEmpty {
+                            FeaturedArtwork(
+                                works: activeWorks,
+                                index: Binding(
+                                    get: { featuredIndex },
+                                    set: { index = $0 }
+                                ),
+                                isLiveMode: library.isLiveMode,
+                                isWideHero: ShizukuGridLayout.usesWideHero(
+                                    paneWidth: paneWidth,
+                                    isRegularWidth: horizontalSizeClass == .regular
+                                ),
+                                onRefresh: {
+                                    Task { await refreshActiveSection() }
+                                },
+                                onOpenAccount: onOpenAccount,
+                                onOpenSettings: onOpenSettings
+                            )
+                        } else {
+                            topBarFallback
+                        }
+                    }
+                    .id(Self.topAnchorID)
 
-                Chips(labels: categories.map(\.rawValue), selected: selected.rawValue) { raw in
-                    if let next = DiscoverFeedKind(rawValue: raw) {
-                        selected = next
-                        selectedTag = nil
-                        index = 0
+                    Chips(labels: categories.map(\.rawValue), selected: selected.rawValue) { raw in
+                        if let next = DiscoverFeedKind(rawValue: raw) {
+                            selected = next
+                            selectedTag = nil
+                            index = 0
+                        }
+                    }
+                    .padding(.vertical, 12)
+
+                    if showsTagStrip && !library.discoverTagTopics.isEmpty {
+                        discoverTagStrip
+                            .padding(.bottom, 12)
+                    }
+
+                    bodyContent
+
+                    footerView
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                    let quantized = floor(newWidth)
+                    if quantized > 1, abs(quantized - paneWidth) >= 1 {
+                        paneWidth = quantized
                     }
                 }
-                .padding(.vertical, 12)
-
-                if showsTagStrip && !library.discoverTagTopics.isEmpty {
-                    discoverTagStrip
-                        .padding(.bottom, 12)
-                }
-
-                bodyContent
-
-                footerView
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-                let quantized = floor(newWidth)
-                if quantized > 1, abs(quantized - paneWidth) >= 1 {
-                    paneWidth = quantized
+            .refreshable {
+                await refreshActiveSection()
+            }
+            .onChange(of: scrollRefreshToken) { _, _ in
+                doubleTapHapticTick += 1
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+                    scrollProxy.scrollTo(Self.topAnchorID, anchor: .top)
+                }
+                Task {
+                    await performDoubleTapRefresh()
                 }
             }
         }
-        .refreshable {
-            await refreshActiveSection()
-        }
+        .sensoryFeedback(.impact(weight: .light), trigger: doubleTapHapticTick)
         .onChange(of: library.isLiveMode) { _, _ in
             index = 0
         }
@@ -203,7 +226,7 @@ struct DiscoverView: View {
         } else if selected == .manga {
             VStack(spacing: 12) {
                 FeedRefreshBanner(
-                    isRefreshing: isLoading && !activeWorks.isEmpty,
+                    isRefreshing: (isLoading || isDoubleTapRefreshing) && !activeWorks.isEmpty,
                     errorMessage: activeWorks.isEmpty ? nil : currentError
                 ) {
                     Task { await library.loadDiscover(.manga, force: true) }
@@ -239,12 +262,12 @@ struct DiscoverView: View {
             .padding(.vertical, 36)
         } else {
             FeedRefreshBanner(
-                isRefreshing: isLoading && !activeWorks.isEmpty,
+                isRefreshing: (isLoading || isDoubleTapRefreshing) && !activeWorks.isEmpty,
                 errorMessage: activeWorks.isEmpty ? nil : currentError
             ) {
                 Task { await library.loadDiscover(selected, force: true) }
             }
-            .padding(.bottom, (isLoading || currentError != nil) && !activeWorks.isEmpty ? 10 : 0)
+            .padding(.bottom, (isLoading || isDoubleTapRefreshing || currentError != nil) && !activeWorks.isEmpty ? 10 : 0)
 
             if selected == .recommended {
                 recommendedArtistsPreviewStrip
@@ -534,6 +557,14 @@ struct DiscoverView: View {
     }
 
     @MainActor
+    private func performDoubleTapRefresh() async {
+        guard !isDoubleTapRefreshing else { return }
+        isDoubleTapRefreshing = true
+        defer { isDoubleTapRefreshing = false }
+        await refreshActiveSection()
+    }
+
+    @MainActor
     private func refreshActiveSection() async {
         guard library.isLiveMode else {
             if !activeWorks.isEmpty {
@@ -747,6 +778,7 @@ private struct FeaturedArtwork: View {
                     Text(work.title)
                         .font(.largeTitle.bold())
                         .lineLimit(2)
+                        .accessibilityIdentifier("featuredArtworkTitle")
 
                     HStack(spacing: 8) {
                         Avatar(work: work, size: 26)
@@ -876,7 +908,10 @@ private struct FeaturedArtwork: View {
                     }
                 }
             }
-            Text(work.title).font(.largeTitle.bold()).lineLimit(2)
+            Text(work.title)
+                .font(.largeTitle.bold())
+                .lineLimit(2)
+                .accessibilityIdentifier("featuredArtworkTitle")
             HStack {
                 Avatar(work: work, size: 24)
                 Text(work.artist).fontWeight(.semibold)

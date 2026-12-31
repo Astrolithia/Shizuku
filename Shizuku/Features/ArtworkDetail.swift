@@ -4,6 +4,8 @@ import UIKit
 struct ArtworkDetail: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(LocalRecordsStore.self) private var records
@@ -22,6 +24,12 @@ struct ArtworkDetail: View {
     @State private var expandCaption = false
     @State private var inspectorTab: InspectorTab = .related
     @State private var useVerticalStrip = false
+    @State private var pullDownDistance: CGFloat = 0
+    @State private var peakPullDownDistance: CGFloat = 0
+    @State private var isScrollInteracting = false
+    @State private var didTriggerPullViewer = false
+    @State private var wasPullArmed = false
+    @State private var pullArmedHapticTick = 0
 
     private enum InspectorTab: String, CaseIterable, Identifiable {
         case related = "相关作品"
@@ -55,12 +63,14 @@ struct ArtworkDetail: View {
                 if isSplit {
                     splitDetailLayout(totalWidth: proxy.size.width)
                 } else {
-                    compactDetailLayout
+                    compactDetailLayout(containerSize: proxy.size)
                 }
             }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: pullArmedHapticTick)
         .task(id: "\(library.isLiveMode)-\(work.id)") {
             currentPage = 0
+            expandCaption = false
             inspectorTab = .related
             records.recordVisit(work)
             loadingRelated = true
@@ -108,7 +118,15 @@ struct ArtworkDetail: View {
             }
         }
         .fullScreenCover(item: $viewerPresentation) { request in
-            ArtworkViewerView(work: work, initialPage: request.page)
+            ArtworkViewerView(
+                work: work,
+                initialPage: request.page,
+                onPageChange: { nextPage in
+                    if currentPage != nextPage {
+                        currentPage = nextPage
+                    }
+                }
+            )
         }
         .sheet(isPresented: $showCommentsSheet, onDismiss: {
             Task {
@@ -131,52 +149,160 @@ struct ArtworkDetail: View {
         }
     }
 
-    private var compactDetailLayout: some View {
-        ScrollView {
-            VStack(spacing: -26) {
-                heroMediaSection
+    private var pullToViewerEnabled: Bool {
+        !work.isUgoira && viewerPresentation == nil
+    }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    headerSection
-                    badgesSection
-                    ArtistRow(work: work)
+    private var pullToViewerState: DetailPullToViewerState {
+        DetailPullToViewerEngine.evaluate(
+            pullDistance: pullDownDistance,
+            isInteracting: isScrollInteracting,
+            isEnabled: pullToViewerEnabled && !didTriggerPullViewer
+        )
+    }
 
-                    if let parsedCaption {
-                        captionSection(parsedCaption)
+    private func compactDetailLayout(containerSize: CGSize) -> some View {
+        let safeIndex = min(currentPage, max(pages.count - 1, 0))
+        return ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: -26) {
+                    heroMediaSection(containerSize: containerSize)
+                        .scaleEffect(
+                            reduceMotion || work.isUgoira
+                                ? 1
+                                : 1 + min(0.06, pullDownDistance / 1800),
+                            anchor: .bottom
+                        )
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        headerSection
+                        badgesSection
+                        ArtistRow(work: work)
+
+                        if let parsedCaption {
+                            captionSection(parsedCaption)
+                        }
+
+                        if pages.count > 1 && !work.isUgoira {
+                            pagesPreviewStrip
+                        }
+
+                        socialActionsRow
+
+                        Divider()
+
+                        if !work.tags.isEmpty {
+                            ScrollView(.horizontal) {
+                                HStack(spacing: 22) {
+                                    ForEach(work.tags, id: \.self) { tag in
+                                        NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
+                                    }
+                                }.frame(minHeight: 44)
+                            }.scrollIndicators(.hidden)
+                        }
+
+                        Text("相关作品").font(.title3.bold())
                     }
-
-                    if pages.count > 1 && !work.isUgoira {
-                        pagesPreviewStrip
-                    }
-
-                    socialActionsRow
-
-                    Divider()
-
-                    if !work.tags.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 22) {
-                                ForEach(work.tags, id: \.self) { tag in
-                                    NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
-                                }
-                            }.frame(minHeight: 44)
-                        }.scrollIndicators(.hidden)
-                    }
-
-                    Text("相关作品").font(.title3.bold())
+                    .padding(20)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 26))
+                    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
                 }
-                .padding(20)
-                .background(.regularMaterial, in: .rect(cornerRadius: 26))
-                .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
+
+                if loadingRelated && related.isEmpty {
+                    ProgressView()
+                        .padding(.vertical, 32)
+                } else if !related.isEmpty {
+                    ArtworkGrid(works: related)
+                }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+            } action: { _, newPull in
+                pullDownDistance = newPull
+                guard pullToViewerEnabled, !didTriggerPullViewer else { return }
+                if isScrollInteracting {
+                    peakPullDownDistance = max(peakPullDownDistance, newPull)
+                }
+                let evaluated = DetailPullToViewerEngine.evaluate(
+                    pullDistance: newPull,
+                    isInteracting: isScrollInteracting,
+                    isEnabled: true
+                )
+                switch evaluated {
+                case .armed:
+                    if !wasPullArmed {
+                        wasPullArmed = true
+                        pullArmedHapticTick += 1
+                    }
+                case .triggered:
+                    if !wasPullArmed {
+                        wasPullArmed = true
+                        pullArmedHapticTick += 1
+                    }
+                    didTriggerPullViewer = true
+                    peakPullDownDistance = 0
+                    viewerPresentation = ViewerRequest(page: safeIndex)
+                case .idle, .pulling:
+                    if newPull < DetailPullToViewerEngine.armThreshold * 0.75 {
+                        wasPullArmed = false
+                    }
+                }
+            }
+            .onScrollPhaseChange { oldPhase, newPhase in
+                if newPhase == .interacting {
+                    isScrollInteracting = true
+                    didTriggerPullViewer = false
+                    wasPullArmed = false
+                    peakPullDownDistance = pullDownDistance
+                } else if oldPhase == .interacting {
+                    isScrollInteracting = false
+                    if !didTriggerPullViewer,
+                       DetailPullToViewerEngine.shouldOpenOnRelease(
+                           peakPullDistance: peakPullDownDistance,
+                           isEnabled: pullToViewerEnabled
+                       ) {
+                        didTriggerPullViewer = true
+                        viewerPresentation = ViewerRequest(page: safeIndex)
+                    }
+                    peakPullDownDistance = 0
+                    wasPullArmed = false
+                } else if newPhase == .idle {
+                    isScrollInteracting = false
+                    didTriggerPullViewer = false
+                    peakPullDownDistance = 0
+                    wasPullArmed = false
+                }
             }
 
-            if loadingRelated && related.isEmpty {
-                ProgressView()
-                    .padding(.vertical, 32)
-            } else if !related.isEmpty {
-                ArtworkGrid(works: related)
+            if case .idle = pullToViewerState {
+                EmptyView()
+            } else {
+                pullToViewerCue(state: pullToViewerState)
+                    .padding(.top, 96)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
         }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: pullToViewerState)
+    }
+
+    private func pullToViewerCue(state: DetailPullToViewerState) -> some View {
+        let isArmed: Bool = switch state {
+        case .armed, .triggered: true
+        case .idle, .pulling: false
+        }
+        return HStack(spacing: 6) {
+            Image(systemName: isArmed ? "arrow.up.left.and.arrow.down.right" : "arrow.down")
+                .font(.caption.bold())
+            Text(isArmed ? "松手打开大图" : "继续下拉查看原图")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(isArmed ? Color.canvas : Color.primary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .shizukuGlassCapsule(interactive: false, prominent: isArmed)
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .accessibilityIdentifier("detailPullToViewerCue")
     }
 
     /// iPadOS / wide-window split layout inspired by PixEz (`IllustRowPage`),
@@ -235,6 +361,41 @@ struct ArtworkDetail: View {
                         .padding(.top, 72)
                         .padding(.bottom, 96)
                     }
+                } else if pages.count > 1 {
+                    TabView(selection: $currentPage) {
+                        ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
+                            Button {
+                                viewerPresentation = ViewerRequest(page: idx)
+                            } label: {
+                                FullArtworkImage(media: media)
+                                    .clipShape(.rect(cornerRadius: 16))
+                                    .shadow(color: .black.opacity(0.20), radius: 22, y: 10)
+                                    .padding(.horizontal, 28)
+                                    .padding(.top, 68)
+                                    .padding(.bottom, 104)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .tag(idx)
+                            .accessibilityLabel("全屏查看作品")
+                            .accessibilityValue(
+                                ArtworkPageSelectionSemantics.heroAccessibilityValue(page: idx, total: pages.count)
+                            )
+                            .accessibilityHint("轻点全屏查看原图，左右滑动切换页码")
+                            .accessibilityIdentifier(idx == safeIndex ? "detailHeroImage" : "detailHeroImage-\(idx)")
+                            .artworkImageContextMenu(
+                                work: work,
+                                pageIndex: idx,
+                                showBookmarkAction: false,
+                                onOpenFullscreen: {
+                                    viewerPresentation = ViewerRequest(page: idx)
+                                }
+                            )
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .accessibilityIdentifier("detailHeroPager")
                 } else {
                     Button {
                         viewerPresentation = ViewerRequest(page: safeIndex)
@@ -244,11 +405,12 @@ struct ArtworkDetail: View {
                             .shadow(color: .black.opacity(0.20), radius: 22, y: 10)
                             .padding(.horizontal, 28)
                             .padding(.top, 68)
-                            .padding(.bottom, pages.count > 1 ? 104 : 28)
+                            .padding(.bottom, 28)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("全屏查看作品")
+                    .accessibilityHint("轻点全屏查看原图")
                     .accessibilityIdentifier("detailHeroImage")
                     .artworkImageContextMenu(
                         work: work,
@@ -360,43 +522,67 @@ struct ArtworkDetail: View {
     private func splitStageFilmstrip(safeIndex: Int) -> some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Text("\(safeIndex + 1) / \(pages.count)")
+                Text(ArtworkPageSelectionSemantics.indicatorLabel(page: safeIndex, total: pages.count))
                     .font(.caption.bold()).monospacedDigit()
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
+                    .accessibilityValue(
+                        ArtworkPageSelectionSemantics.indicatorAccessibilityValue(page: safeIndex, total: pages.count)
+                    )
+                    .accessibilityHint("多页作品页码")
                     .accessibilityIdentifier("detailPageIndicator")
 
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
-                            Button {
-                                withAnimation(.snappy) {
-                                    currentPage = idx
-                                    useVerticalStrip = false
-                                }
-                            } label: {
-                                CroppedImage(media: media)
-                                    .frame(width: 36, height: 48)
-                                    .clipShape(.rect(cornerRadius: 7))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 7)
-                                            .stroke(idx == safeIndex && !useVerticalStrip ? Color.primary : Color.clear, lineWidth: 2)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
+                                let isSelected = idx == safeIndex && !useVerticalStrip
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                        currentPage = idx
+                                        useVerticalStrip = false
                                     }
-                                    .contentShape(.rect)
+                                } label: {
+                                    ArtworkPageThumbnailCard(
+                                        media: media,
+                                        pageNumber: idx + 1,
+                                        isSelected: isSelected,
+                                        size: CGSize(width: 36, height: 48),
+                                        cornerRadius: 7,
+                                        onDarkSurface: false,
+                                        increasedContrast: colorSchemeContrast == .increased
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .id(idx)
+                                .accessibilityLabel(
+                                    ArtworkPageSelectionSemantics.thumbnailAccessibilityLabel(page: idx, total: pages.count)
+                                )
+                                .accessibilityValue(
+                                    ArtworkPageSelectionSemantics.thumbnailAccessibilityValue(isSelected: isSelected)
+                                )
+                                .accessibilityHint(
+                                    ArtworkPageSelectionSemantics.thumbnailAccessibilityHint(page: idx, isSelected: isSelected)
+                                )
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                .accessibilityIdentifier("detailPageThumb-\(idx)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("第 \(idx + 1) 页")
-                            .accessibilityIdentifier("detailPageThumb-\(idx)")
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .scrollIndicators(.hidden)
+                    .frame(maxWidth: 260)
+                    .onChange(of: currentPage) { _, next in
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                            proxy.scrollTo(next, anchor: .center)
                         }
                     }
                 }
-                .scrollIndicators(.hidden)
-                .frame(maxWidth: 260)
 
                 Divider().frame(height: 28)
 
                 Button {
-                    withAnimation(.snappy) { useVerticalStrip.toggle() }
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { useVerticalStrip.toggle() }
                 } label: {
                     Image(systemName: useVerticalStrip ? "rectangle.portrait" : "rectangle.split.1x2")
                         .font(.subheadline.weight(.semibold))
@@ -423,7 +609,7 @@ struct ArtworkDetail: View {
     }
 
     @ViewBuilder
-    private var heroMediaSection: some View {
+    private func heroMediaSection(containerSize: CGSize) -> some View {
         if work.isUgoira {
             UgoiraPlayerView(
                 work: work,
@@ -437,27 +623,68 @@ struct ArtworkDetail: View {
         } else {
             let safeIndex = min(currentPage, max(pages.count - 1, 0))
             ZStack(alignment: .bottomTrailing) {
-                Button {
-                    viewerPresentation = ViewerRequest(page: safeIndex)
-                } label: {
-                    FullArtworkImage(media: pages[safeIndex])
-                        .frame(maxWidth: .infinity)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("全屏查看作品")
-                .accessibilityIdentifier("detailHeroImage")
-                .artworkImageContextMenu(
-                    work: work,
-                    pageIndex: safeIndex,
-                    showBookmarkAction: false,
-                    onOpenFullscreen: {
-                        viewerPresentation = ViewerRequest(page: safeIndex)
+                if pages.count > 1 {
+                    let pagerHeight = ArtworkDetailHeroLayout.pagerHeight(
+                        containerWidth: containerSize.width,
+                        workWidth: work.width,
+                        workHeight: work.height,
+                        viewportHeight: containerSize.height
+                    )
+                    TabView(selection: $currentPage) {
+                        ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
+                            Button {
+                                viewerPresentation = ViewerRequest(page: idx)
+                            } label: {
+                                FullArtworkImage(media: media)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .tag(idx)
+                            .accessibilityLabel("全屏查看作品")
+                            .accessibilityValue(
+                                ArtworkPageSelectionSemantics.heroAccessibilityValue(page: idx, total: pages.count)
+                            )
+                            .accessibilityHint("轻点全屏查看原图，左右滑动切换页码")
+                            .accessibilityIdentifier(idx == safeIndex ? "detailHeroImage" : "detailHeroImage-\(idx)")
+                            .artworkImageContextMenu(
+                                work: work,
+                                pageIndex: idx,
+                                showBookmarkAction: false,
+                                onOpenFullscreen: {
+                                    viewerPresentation = ViewerRequest(page: idx)
+                                }
+                            )
+                        }
                     }
-                )
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: pagerHeight)
+                    .background(.canvas)
+                    .accessibilityIdentifier("detailHeroPager")
+                } else {
+                    Button {
+                        viewerPresentation = ViewerRequest(page: safeIndex)
+                    } label: {
+                        FullArtworkImage(media: pages[safeIndex])
+                            .frame(maxWidth: .infinity)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("全屏查看作品")
+                    .accessibilityHint("轻点全屏查看原图")
+                    .accessibilityIdentifier("detailHeroImage")
+                    .artworkImageContextMenu(
+                        work: work,
+                        pageIndex: safeIndex,
+                        showBookmarkAction: false,
+                        onOpenFullscreen: {
+                            viewerPresentation = ViewerRequest(page: safeIndex)
+                        }
+                    )
+                }
 
                 if pages.count > 1 {
-                    Text("\(safeIndex + 1) / \(pages.count)")
+                    Text(ArtworkPageSelectionSemantics.indicatorLabel(page: safeIndex, total: pages.count))
                         .font(.caption.bold()).monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
@@ -465,6 +692,11 @@ struct ArtworkDetail: View {
                         .background(.black.opacity(0.6), in: .capsule)
                         .padding(.trailing, 16)
                         .padding(.bottom, 38)
+                        .allowsHitTesting(false)
+                        .accessibilityValue(
+                            ArtworkPageSelectionSemantics.indicatorAccessibilityValue(page: safeIndex, total: pages.count)
+                        )
+                        .accessibilityHint("多页作品页码")
                         .accessibilityIdentifier("detailPageIndicator")
                 }
             }
@@ -575,23 +807,11 @@ struct ArtworkDetail: View {
     }
 
     private func captionSection(_ caption: AttributedString) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(caption)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(expandCaption ? nil : 4)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("detailCaption")
-
-            if String(caption.characters).count > 90 || String(caption.characters).contains("\n") {
-                Button(expandCaption ? "收起简介" : "展开全部简介") {
-                    withAnimation(.snappy) { expandCaption.toggle() }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.plain)
-                .foregroundStyle(.tint)
-            }
-        }
+        ExpandableCaptionView(
+            caption: caption,
+            collapsedLineLimit: 4,
+            isExpanded: $expandCaption
+        )
     }
 
     private var pagesPreviewStrip: some View {
@@ -606,47 +826,59 @@ struct ArtworkDetail: View {
                 .accessibilityIdentifier("openMultiPageViewer")
             }
 
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Array(pages.enumerated()), id: \.offset) { index, media in
-                        Button {
-                            withAnimation(.snappy) { currentPage = index }
-                        } label: {
-                            ZStack(alignment: .bottomTrailing) {
-                                CroppedImage(media: media)
-                                    .frame(width: 62, height: 82)
-                                    .clipShape(.rect(cornerRadius: 10))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .stroke(index == currentPage ? Color.primary : Color.clear, lineWidth: 2)
-                                    }
-                                Text("\(index + 1)")
-                                    .font(.caption2.bold()).monospacedDigit()
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(.black.opacity(0.6), in: .capsule)
-                                    .padding(4)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(pages.enumerated()), id: \.offset) { index, media in
+                            let isSelected = index == currentPage
+                            Button {
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                    currentPage = index
+                                }
+                            } label: {
+                                ArtworkPageThumbnailCard(
+                                    media: media,
+                                    pageNumber: index + 1,
+                                    isSelected: isSelected,
+                                    size: CGSize(width: 62, height: 82),
+                                    cornerRadius: 10,
+                                    onDarkSurface: false,
+                                    increasedContrast: colorSchemeContrast == .increased
+                                )
                             }
-                            .contentShape(.rect)
+                            .buttonStyle(.plain)
+                            .id(index)
+                            .contentShape(.contextMenuPreview, .rect(cornerRadius: 10))
+                            .artworkImageContextMenu(
+                                work: work,
+                                pageIndex: index,
+                                showBookmarkAction: false,
+                                onOpenFullscreen: {
+                                    viewerPresentation = ViewerRequest(page: index)
+                                }
+                            )
+                            .accessibilityLabel(
+                                ArtworkPageSelectionSemantics.thumbnailAccessibilityLabel(page: index, total: pages.count)
+                            )
+                            .accessibilityValue(
+                                ArtworkPageSelectionSemantics.thumbnailAccessibilityValue(isSelected: isSelected)
+                            )
+                            .accessibilityHint(
+                                ArtworkPageSelectionSemantics.thumbnailAccessibilityHint(page: index, isSelected: isSelected)
+                            )
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("detailPageThumb-\(index)")
                         }
-                        .buttonStyle(.plain)
-                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 10))
-                        .artworkImageContextMenu(
-                            work: work,
-                            pageIndex: index,
-                            showBookmarkAction: false,
-                            onOpenFullscreen: {
-                                viewerPresentation = ViewerRequest(page: index)
-                            }
-                        )
-                        .accessibilityLabel("第 \(index + 1) 页")
-                        .accessibilityAddTraits(index == currentPage ? .isSelected : [])
-                        .accessibilityIdentifier("detailPageThumb-\(index)")
+                    }
+                    .padding(.vertical, 2)
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: currentPage) { _, next in
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                        proxy.scrollTo(next, anchor: .center)
                     }
                 }
             }
-            .scrollIndicators(.hidden)
         }
     }
 

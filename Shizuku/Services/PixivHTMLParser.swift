@@ -59,8 +59,18 @@ enum PixivHTMLParser {
             currentIndex = trimmed.index(after: tagEnd)
         }
 
-        let plainText = String(result.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-        return plainText.isEmpty ? nil : result
+        // Trim leading/trailing whitespace and stray trailing newlines from block tags
+        // while preserving all inline link and emphasis attributes.
+        while let first = result.characters.first, first.isWhitespace || first.isNewline {
+            let next = result.characters.index(after: result.startIndex)
+            result.removeSubrange(result.startIndex..<next)
+        }
+        while let last = result.characters.last, last.isWhitespace || last.isNewline {
+            let prev = result.characters.index(before: result.endIndex)
+            result.removeSubrange(prev..<result.endIndex)
+        }
+
+        return result.characters.isEmpty ? nil : result
     }
 
     static func plainText(from html: String) -> String {

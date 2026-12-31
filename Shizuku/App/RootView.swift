@@ -31,6 +31,9 @@ struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(LocalRecordsStore.self) private var records
     @State private var selection: RootSelection = .main(.discover)
+    @State private var discoverPath = NavigationPath()
+    @State private var discoverTapTracker = DiscoverTabTapTracker()
+    @State private var discoverScrollRefreshToken = 0
     @State private var showAccountSheet = false
     @State private var showSettingsSheet = false
 
@@ -41,14 +44,50 @@ struct RootView: View {
         return Array(tags.prefix(12))
     }
 
+    private var tabSelectionBinding: Binding<RootSelection> {
+        Binding(
+            get: { selection },
+            set: { newValue in
+                let previous = selection
+                selection = newValue
+                if newValue == .main(.discover) {
+                    handleDiscoverTabTap()
+                } else if previous != newValue {
+                    discoverTapTracker.reset()
+                }
+            }
+        )
+    }
+
+    private func handleDiscoverTabTap() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if discoverTapTracker.recordDiscoverTap(at: now) {
+            if !discoverPath.isEmpty {
+                discoverPath = NavigationPath()
+            }
+            discoverScrollRefreshToken += 1
+        }
+    }
+
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: tabSelectionBinding) {
             Tab("发现", systemImage: "square.grid.2x2.fill", value: RootSelection.main(.discover)) {
-                ArtworkStack {
+                ArtworkStack(path: $discoverPath) {
                     DiscoverView(
+                        scrollRefreshToken: discoverScrollRefreshToken,
                         onOpenAccount: { showAccountSheet = true },
                         onOpenSettings: { showSettingsSheet = true }
                     )
+                    .background {
+                        DiscoverTabBarTapObserver(
+                            discoverTitle: "发现",
+                            isDiscoverSelected: selection == .main(.discover),
+                            onDiscoverTabTapped: handleDiscoverTabTap
+                        )
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
                 }
             }
 
@@ -278,10 +317,24 @@ private struct StandaloneNovelTabView: View {
 }
 
 private struct ArtworkStack<Root: View>: View {
+    private let externalPath: Binding<NavigationPath>?
+    @State private var internalPath = NavigationPath()
     @ViewBuilder let root: () -> Root
 
+    init(
+        path: Binding<NavigationPath>? = nil,
+        @ViewBuilder root: @escaping () -> Root
+    ) {
+        self.externalPath = path
+        self.root = root
+    }
+
+    private var activePath: Binding<NavigationPath> {
+        externalPath ?? $internalPath
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: activePath) {
             root()
                 .navigationDestination(for: Artwork.self) { ArtworkDetail(work: $0) }
                 .navigationDestination(for: ArtistRoute.self) { ArtistProfileView(route: $0) }
