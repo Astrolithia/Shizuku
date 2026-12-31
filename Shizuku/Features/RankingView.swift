@@ -105,6 +105,8 @@ struct RankingView: View {
                     }
                     .id(winner.id)
                     .buttonStyle(.plain).padding(.horizontal, 14)
+                    .contentShape(.contextMenuPreview, .rect(cornerRadius: 19))
+                    .artworkImageContextMenu(work: winner)
                     .accessibilityIdentifier("winner-\(winner.id)")
 
                     ArtworkGrid(

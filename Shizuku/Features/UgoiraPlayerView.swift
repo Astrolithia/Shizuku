@@ -1,5 +1,6 @@
 import ImageIO
 import SwiftUI
+import UIKit
 
 struct UgoiraDecodedFrame: Sendable {
     let image: CGImage
@@ -8,10 +9,12 @@ struct UgoiraDecodedFrame: Sendable {
 
 struct UgoiraPlayerView: View {
     @Environment(Library.self) private var library
+    @Environment(LocalRecordsStore.self) private var records
     @Environment(\.pixivImageLoader) private var loader
 
     let work: Artwork
     let onSaveFrame: (CGImage) -> Void
+    var onSaveCover: (() -> Void)? = nil
 
     @State private var frames: [UgoiraDecodedFrame] = []
     @State private var currentIndex = 0
@@ -53,6 +56,25 @@ struct UgoiraPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("ugoiraPlayButton")
+            }
+        }
+        .contentShape(.rect)
+        .contextMenu {
+            if frames.indices.contains(currentIndex) {
+                Button("保存当前动图帧到相册", systemImage: "square.and.arrow.down") {
+                    onSaveFrame(frames[currentIndex].image)
+                }
+            }
+            if let onSaveCover {
+                Button("保存封面原图到相册", systemImage: "photo", action: onSaveCover)
+            }
+            Divider()
+            Button("复制作品 ID", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = String(work.id)
+                records.showToast("已复制作品 ID：\(work.id)")
+            }
+            ShareLink(item: work.pixivWebURL) {
+                Label("分享作品链接", systemImage: "square.and.arrow.up")
             }
         }
         .overlay(alignment: .bottom) {

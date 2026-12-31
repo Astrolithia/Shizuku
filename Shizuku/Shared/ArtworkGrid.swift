@@ -27,6 +27,8 @@ struct ArtworkGrid: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
+                    .artworkImageContextMenu(work: work)
                     .accessibilityIdentifier("work-\(work.id)")
                     .onAppear {
                         if index >= max(displayed.count - 4, 0) {

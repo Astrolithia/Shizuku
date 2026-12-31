@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -120,6 +121,10 @@ final class LocalRecordsStore {
 
     private(set) var history: [BrowsingHistoryEntry]
     private(set) var downloads: [DownloadTaskRecord]
+    private(set) var isSavingImage = false
+    var toastMessage: String?
+    var saveError: String?
+    @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
 
     private enum Keys {
         static let history = "records.browsingHistory"
@@ -228,6 +233,73 @@ final class LocalRecordsStore {
     func clearFinishedDownloads() {
         downloads.removeAll { $0.status != .running }
         persistDownloads()
+    }
+
+    // MARK: - Quick Save & Toast Feedback
+
+    func showToast(_ message: String) {
+        toastDismissTask?.cancel()
+        toastMessage = message
+        toastDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled, let self, self.toastMessage == message else { return }
+            self.toastMessage = nil
+        }
+    }
+
+    func saveImage(
+        work: Artwork,
+        media: ArtworkMedia,
+        pageIndex: Int? = nil,
+        using loader: PixivImageLoader
+    ) async {
+        guard !isSavingImage else { return }
+        isSavingImage = true
+        let taskID = beginDownload(for: work, totalCount: 1)
+        defer { isSavingImage = false }
+        do {
+            try await PhotoSaveService.save(media: media, using: loader)
+            markDownloadSucceeded(taskID: taskID, savedCount: 1)
+            if let pageIndex, work.allPages.count > 1 {
+                showToast("已保存第 \(pageIndex + 1) 页原图到相册")
+            } else {
+                showToast("已保存原图到相册")
+            }
+        } catch {
+            markDownloadFailed(taskID: taskID, error: error.localizedDescription)
+            saveError = error.localizedDescription
+        }
+    }
+
+    func saveAllImages(work: Artwork, using loader: PixivImageLoader) async {
+        guard !isSavingImage else { return }
+        let pages = work.allPages
+        isSavingImage = true
+        let taskID = beginDownload(for: work, totalCount: pages.count)
+        defer { isSavingImage = false }
+        do {
+            let count = try await PhotoSaveService.saveAll(pages: pages, using: loader)
+            markDownloadSucceeded(taskID: taskID, savedCount: count)
+            showToast("已保存全部 \(count) 张原图到相册")
+        } catch {
+            markDownloadFailed(taskID: taskID, error: error.localizedDescription)
+            saveError = error.localizedDescription
+        }
+    }
+
+    func saveFrame(work: Artwork, cgImage: CGImage) async {
+        guard !isSavingImage else { return }
+        isSavingImage = true
+        let taskID = beginDownload(for: work, totalCount: 1)
+        defer { isSavingImage = false }
+        do {
+            try await PhotoSaveService.save(cgImage: cgImage)
+            markDownloadSucceeded(taskID: taskID, savedCount: 1)
+            showToast("已保存当前动图帧到相册")
+        } catch {
+            markDownloadFailed(taskID: taskID, error: error.localizedDescription)
+            saveError = error.localizedDescription
+        }
     }
 
     private func persistHistory() {

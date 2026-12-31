@@ -708,6 +708,8 @@ private struct FeaturedArtwork: View {
                     )
                 }
         }
+        .contentShape(.rect)
+        .artworkImageContextMenu(work: work)
     }
 }
 

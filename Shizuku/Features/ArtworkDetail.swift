@@ -18,9 +18,6 @@ struct ArtworkDetail: View {
     @State private var related: [Artwork] = []
     @State private var loadingRelated = false
     @State private var expandCaption = false
-    @State private var isSaving = false
-    @State private var toastMessage: String?
-    @State private var saveError: String?
 
     private struct ViewerRequest: Identifiable {
         let id = UUID()
@@ -79,18 +76,6 @@ struct ArtworkDetail: View {
                     .padding(.vertical, 32)
             } else if !related.isEmpty {
                 ArtworkGrid(works: related)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let toastMessage {
-                Text(toastMessage)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.black.opacity(0.78), in: .capsule)
-                    .padding(.bottom, 24)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .task(id: "\(library.isLiveMode)-\(work.id)") {
@@ -162,25 +147,20 @@ struct ArtworkDetail: View {
         .navigationDestination(item: $pendingArtistRoute) { route in
             ArtistProfileView(route: route)
         }
-        .alert(
-            "保存失败",
-            isPresented: Binding(
-                get: { saveError != nil },
-                set: { if !$0 { saveError = nil } }
-            )
-        ) {
-            Button("好", role: .cancel) { saveError = nil }
-        } message: {
-            Text(saveError ?? "")
-        }
     }
 
     @ViewBuilder
     private var heroMediaSection: some View {
         if work.isUgoira {
-            UgoiraPlayerView(work: work) { frameImage in
-                Task { await saveFrame(frameImage) }
-            }
+            UgoiraPlayerView(
+                work: work,
+                onSaveFrame: { frameImage in
+                    Task { await saveFrame(frameImage) }
+                },
+                onSaveCover: {
+                    Task { await saveCurrentPage() }
+                }
+            )
         } else {
             let safeIndex = min(currentPage, max(pages.count - 1, 0))
             ZStack(alignment: .bottomTrailing) {
@@ -189,10 +169,19 @@ struct ArtworkDetail: View {
                 } label: {
                     FullArtworkImage(media: pages[safeIndex])
                         .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("全屏查看作品")
                 .accessibilityIdentifier("detailHeroImage")
+                .artworkImageContextMenu(
+                    work: work,
+                    pageIndex: safeIndex,
+                    showBookmarkAction: false,
+                    onOpenFullscreen: {
+                        viewerPresentation = ViewerRequest(page: safeIndex)
+                    }
+                )
 
                 if pages.count > 1 {
                     Text("\(safeIndex + 1) / \(pages.count)")
@@ -369,6 +358,15 @@ struct ArtworkDetail: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 10))
+                        .artworkImageContextMenu(
+                            work: work,
+                            pageIndex: index,
+                            showBookmarkAction: false,
+                            onOpenFullscreen: {
+                                viewerPresentation = ViewerRequest(page: index)
+                            }
+                        )
                         .accessibilityLabel("第 \(index + 1) 页")
                         .accessibilityAddTraits(index == currentPage ? .isSelected : [])
                         .accessibilityIdentifier("detailPageThumb-\(index)")
@@ -390,25 +388,25 @@ struct ArtworkDetail: View {
                     Task { await saveAllPages() }
                 }
             } label: {
-                if isSaving {
+                if records.isSavingImage {
                     ProgressView()
                 } else {
                     Label("保存原图", systemImage: "square.and.arrow.down")
                 }
             }
-            .disabled(isSaving)
+            .disabled(records.isSavingImage)
             .accessibilityIdentifier("detailSaveButton")
         } else {
             Button {
                 Task { await saveCurrentPage() }
             } label: {
-                if isSaving {
+                if records.isSavingImage {
                     ProgressView()
                 } else {
                     Label("保存原图", systemImage: "square.and.arrow.down")
                 }
             }
-            .disabled(isSaving)
+            .disabled(records.isSavingImage)
             .accessibilityIdentifier("detailSaveButton")
         }
     }
@@ -454,61 +452,28 @@ struct ArtworkDetail: View {
     @MainActor
     private func saveCurrentPage() async {
         let safeIndex = min(currentPage, max(pages.count - 1, 0))
-        guard pages.indices.contains(safeIndex), !isSaving else { return }
-        isSaving = true
-        let taskID = records.beginDownload(for: work, totalCount: 1)
-        defer { isSaving = false }
-        do {
-            try await PhotoSaveService.save(media: pages[safeIndex], using: loader)
-            records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
-            showToast("已保存原图到相册")
-        } catch {
-            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
-            saveError = error.localizedDescription
-        }
+        guard pages.indices.contains(safeIndex) else { return }
+        await records.saveImage(
+            work: work,
+            media: pages[safeIndex],
+            pageIndex: safeIndex,
+            using: loader
+        )
     }
 
     @MainActor
     private func saveAllPages() async {
-        guard !isSaving else { return }
-        isSaving = true
-        let taskID = records.beginDownload(for: work, totalCount: pages.count)
-        defer { isSaving = false }
-        do {
-            let count = try await PhotoSaveService.saveAll(pages: pages, using: loader)
-            records.markDownloadSucceeded(taskID: taskID, savedCount: count)
-            showToast("已保存全部 \(count) 张原图到相册")
-        } catch {
-            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
-            saveError = error.localizedDescription
-        }
+        await records.saveAllImages(work: work, using: loader)
     }
 
     @MainActor
     private func saveFrame(_ image: CGImage) async {
-        guard !isSaving else { return }
-        isSaving = true
-        let taskID = records.beginDownload(for: work, totalCount: 1)
-        defer { isSaving = false }
-        do {
-            try await PhotoSaveService.save(cgImage: image)
-            records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
-            showToast("已保存当前动图帧到相册")
-        } catch {
-            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
-            saveError = error.localizedDescription
-        }
+        await records.saveFrame(work: work, cgImage: image)
     }
 
     @MainActor
     private func showToast(_ text: String) {
-        withAnimation(.easeInOut) { toastMessage = text }
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            withAnimation(.easeInOut) {
-                if toastMessage == text { toastMessage = nil }
-            }
-        }
+        records.showToast(text)
     }
 }
 

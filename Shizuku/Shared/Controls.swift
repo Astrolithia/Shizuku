@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension ShapeStyle where Self == Color {
     static var canvas: Color { Color(uiColor: .systemGroupedBackground) }
@@ -250,5 +251,106 @@ struct GridHeading: View {
             .frame(width: 44, height: 44)
         }
         .padding(.leading, 18).padding(.trailing, 6)
+    }
+}
+
+private struct ArtworkImageContextMenuModifier: ViewModifier {
+    @Environment(Library.self) private var library
+    @Environment(LocalRecordsStore.self) private var records
+    @Environment(\.pixivImageLoader) private var loader
+
+    let work: Artwork
+    let pageIndex: Int?
+    let showBookmarkAction: Bool
+    let onOpenFullscreen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        let pages = work.allPages
+        let safeIndex = pageIndex.map { min(max($0, 0), max(pages.count - 1, 0)) }
+        let targetMedia = safeIndex.map { pages[$0] } ?? work.media
+        let saved = library.isBookmarked(work)
+
+        content.contextMenu {
+            if pages.count > 1 && !work.isUgoira {
+                Button(
+                    safeIndex.map { "保存第 \($0 + 1) 页原图" } ?? "保存封面原图到相册",
+                    systemImage: "square.and.arrow.down"
+                ) {
+                    Task {
+                        await records.saveImage(
+                            work: work,
+                            media: targetMedia,
+                            pageIndex: safeIndex,
+                            using: loader
+                        )
+                    }
+                }
+
+                Button(
+                    "保存全部 \(pages.count) 张原图",
+                    systemImage: "square.and.arrow.down.on.square"
+                ) {
+                    Task {
+                        await records.saveAllImages(work: work, using: loader)
+                    }
+                }
+            } else {
+                Button("保存原图到相册", systemImage: "square.and.arrow.down") {
+                    Task {
+                        await records.saveImage(
+                            work: work,
+                            media: targetMedia,
+                            pageIndex: safeIndex,
+                            using: loader
+                        )
+                    }
+                }
+            }
+
+            if let onOpenFullscreen {
+                Divider()
+                Button("全屏查看", systemImage: "arrow.up.left.and.arrow.down.right", action: onOpenFullscreen)
+            }
+
+            if showBookmarkAction {
+                Divider()
+                Button(
+                    saved ? "取消收藏" : "收藏作品",
+                    systemImage: saved ? "heart.slash" : "heart"
+                ) {
+                    library.toggleBookmark(work)
+                    records.showToast(saved ? "已取消收藏" : "已收藏「\(work.title)」")
+                }
+            }
+
+            Divider()
+
+            Button("复制作品 ID", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = String(work.id)
+                records.showToast("已复制作品 ID：\(work.id)")
+            }
+
+            ShareLink(item: work.pixivWebURL) {
+                Label("分享作品链接", systemImage: "square.and.arrow.up")
+            }
+        }
+    }
+}
+
+extension View {
+    func artworkImageContextMenu(
+        work: Artwork,
+        pageIndex: Int? = nil,
+        showBookmarkAction: Bool = true,
+        onOpenFullscreen: (() -> Void)? = nil
+    ) -> some View {
+        modifier(
+            ArtworkImageContextMenuModifier(
+                work: work,
+                pageIndex: pageIndex,
+                showBookmarkAction: showBookmarkAction,
+                onOpenFullscreen: onOpenFullscreen
+            )
+        )
     }
 }

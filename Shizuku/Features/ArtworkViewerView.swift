@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ArtworkViewerView: View {
     @Environment(\.dismiss) private var dismiss
@@ -39,7 +40,28 @@ struct ArtworkViewerView: View {
                             }
                         },
                         onDismissGesture: { dismiss() }
-                    )
+                    ) {
+                        if pages.count > 1 {
+                            Button("保存第 \(index + 1) 页原图", systemImage: "square.and.arrow.down") {
+                                Task { await savePage(at: index) }
+                            }
+                            Button("保存全部 \(pages.count) 张原图", systemImage: "square.and.arrow.down.on.square") {
+                                Task { await saveAllPages() }
+                            }
+                        } else {
+                            Button("保存原图到相册", systemImage: "square.and.arrow.down") {
+                                Task { await savePage(at: index) }
+                            }
+                        }
+                        Divider()
+                        Button("复制作品 ID", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = String(work.id)
+                            showToast("已复制作品 ID：\(work.id)")
+                        }
+                        ShareLink(item: work.pixivWebURL) {
+                            Label("分享作品链接", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     .tag(index)
                 }
             }
@@ -165,6 +187,15 @@ struct ArtworkViewerView: View {
                                 }
                         }
                         .buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, .rect(cornerRadius: 7))
+                        .contextMenu {
+                            Button("保存第 \(index + 1) 页原图", systemImage: "square.and.arrow.down") {
+                                Task { await savePage(at: index) }
+                            }
+                            Button("保存全部 \(pages.count) 张原图", systemImage: "square.and.arrow.down.on.square") {
+                                Task { await saveAllPages() }
+                            }
+                        }
                         .id(index)
                         .accessibilityLabel("第 \(index + 1) 页")
                     }
@@ -186,14 +217,39 @@ struct ArtworkViewerView: View {
 
     @MainActor
     private func saveCurrentPage() async {
-        guard pages.indices.contains(currentPage), !isSaving else { return }
+        await savePage(at: currentPage)
+    }
+
+    @MainActor
+    private func savePage(at index: Int) async {
+        guard pages.indices.contains(index), !isSaving else { return }
         isSaving = true
         let taskID = records.beginDownload(for: work, totalCount: 1)
         defer { isSaving = false }
         do {
-            try await PhotoSaveService.save(media: pages[currentPage], using: loader)
+            try await PhotoSaveService.save(media: pages[index], using: loader)
             records.markDownloadSucceeded(taskID: taskID, savedCount: 1)
-            showToast("已保存原图到相册")
+            if pages.count > 1 {
+                showToast("已保存第 \(index + 1) 页原图到相册")
+            } else {
+                showToast("已保存原图到相册")
+            }
+        } catch {
+            records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
+            saveError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func saveAllPages() async {
+        guard !isSaving else { return }
+        isSaving = true
+        let taskID = records.beginDownload(for: work, totalCount: pages.count)
+        defer { isSaving = false }
+        do {
+            let count = try await PhotoSaveService.saveAll(pages: pages, using: loader)
+            records.markDownloadSucceeded(taskID: taskID, savedCount: count)
+            showToast("已保存全部 \(count) 张原图到相册")
         } catch {
             records.markDownloadFailed(taskID: taskID, error: error.localizedDescription)
             saveError = error.localizedDescription
@@ -212,10 +268,11 @@ struct ArtworkViewerView: View {
     }
 }
 
-private struct ZoomableArtworkPage: View {
+private struct ZoomableArtworkPage<MenuContent: View>: View {
     let media: ArtworkMedia
     let onSingleTap: () -> Void
     let onDismissGesture: () -> Void
+    @ViewBuilder let menuContent: () -> MenuContent
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
@@ -226,6 +283,8 @@ private struct ZoomableArtworkPage: View {
     var body: some View {
         GeometryReader { proxy in
             FullArtworkImage(media: media)
+                .contentShape(.rect)
+                .contextMenu { menuContent() }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .scaleEffect(scale)
                 .offset(x: offset.width, y: offset.height + dismissDragY)

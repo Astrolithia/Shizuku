@@ -264,6 +264,60 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["openFeatured"].waitForExistence(timeout: 5))
     }
 
+    func testLongPressImageContextMenu() {
+        let app = launch()
+
+        // 1. Long-press a grid artwork card on Discover
+        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
+
+        let gridCard = app.buttons["work-102"].firstMatch
+        XCTAssertTrue(gridCard.waitForExistence(timeout: 5))
+        gridCard.press(forDuration: 1.0)
+
+        let saveCardAction = app.buttons["保存原图到相册"].firstMatch
+        XCTAssertTrue(saveCardAction.waitForExistence(timeout: 5))
+        let copyCardID = app.buttons["复制作品 ID"].firstMatch
+        XCTAssertTrue(copyCardID.waitForExistence(timeout: 3))
+        copyCardID.tap()
+
+        // Scroll back to top and open featured multi-page artwork (work 101, 3 pages)
+        scrollEnd.press(forDuration: 0.05, thenDragTo: scrollStart)
+        tap(app, "openFeatured")
+
+        // 2. Long-press hero image in ArtworkDetail
+        let heroImage = app.buttons["detailHeroImage"].firstMatch
+        XCTAssertTrue(heroImage.waitForExistence(timeout: 5))
+        heroImage.press(forDuration: 1.0)
+
+        XCTAssertTrue(app.buttons["保存第 1 页原图"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["保存全部 3 张原图"].waitForExistence(timeout: 3))
+
+        // Open fullscreen directly from the context menu
+        let openFullscreen = app.buttons["全屏查看"].firstMatch
+        XCTAssertTrue(openFullscreen.waitForExistence(timeout: 3))
+        openFullscreen.tap()
+
+        // 3. Long-press fullscreen artwork image in ArtworkViewerView
+        let viewerIndicator = app.staticTexts["viewerPageIndicator"]
+        XCTAssertTrue(viewerIndicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewerIndicator.label, "1 / 3")
+
+        let viewerCenter = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        viewerCenter.press(forDuration: 1.0)
+
+        XCTAssertTrue(app.buttons["保存第 1 页原图"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["保存全部 3 张原图"].waitForExistence(timeout: 3))
+
+        let copyViewerID = app.buttons["复制作品 ID"].firstMatch
+        XCTAssertTrue(copyViewerID.waitForExistence(timeout: 3))
+        copyViewerID.tap()
+
+        tap(app, "viewerCloseButton")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

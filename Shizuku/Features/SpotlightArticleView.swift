@@ -105,6 +105,8 @@ struct SpotlightArticleView: View {
                                         .contentShape(.rect(cornerRadius: 14))
                                 }
                                 .buttonStyle(.plain)
+                                .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
+                                .artworkImageContextMenu(work: work)
                                 .accessibilityIdentifier("spotlightWork-\(work.id)")
 
                                 HStack {

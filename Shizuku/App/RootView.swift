@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(AuthSession.self) private var auth
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
+    @Environment(LocalRecordsStore.self) private var records
     @State private var tab = SectionTab.discover
     @State private var showAccountSheet = false
     @State private var showSettingsSheet = false
@@ -56,6 +57,25 @@ struct RootView: View {
             .tint(settings.accentColor.color)
             .preferredColorScheme(settings.appearance.colorScheme)
         }
+        .overlay(alignment: .top) {
+            if let toastMessage = records.toastMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(toastMessage)
+                        .font(.subheadline.weight(.medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.black.opacity(0.82), in: .capsule)
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                .padding(.top, 10)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: records.toastMessage)
         .alert(
             "操作失败",
             isPresented: Binding(
@@ -66,6 +86,17 @@ struct RootView: View {
             Button("好", role: .cancel) { library.actionError = nil }
         } message: {
             Text(library.actionError ?? "")
+        }
+        .alert(
+            "保存失败",
+            isPresented: Binding(
+                get: { records.saveError != nil },
+                set: { if !$0 { records.saveError = nil } }
+            )
+        ) {
+            Button("好", role: .cancel) { records.saveError = nil }
+        } message: {
+            Text(records.saveError ?? "")
         }
     }
 }
