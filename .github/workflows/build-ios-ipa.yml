@@ -1,0 +1,120 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['shizuku-v*']
+    paths:
+      - '.github/workflows/build-ios-ipa.yml'
+      - 'Shizuku/**'
+      - 'Shizuku.xcodeproj/**'
+      - 'Shizuku.xcconfig'
+      - 'project.yml'
+      - 'scripts/shizuku-package.sh'
+      - 'scripts/build-ios-ipa.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shizuku-ios-ipa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check out the build revision
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate the release tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^shizuku-v[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo '::error::Use a tag such as shizuku-v0.2.0.'
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo '::error::The release tag must point to a commit on main.'
+            exit 1
+          fi
+
+      - name: Select Xcode 26+
+        shell: bash
+        run: |
+          set -euo pipefail
+          selected=''
+          best_major=0
+          best_minor=-1
+          for app in /Applications/Xcode*.app; do
+            [[ -d "$app/Contents/Developer" ]] || continue
+            dev="$app/Contents/Developer"
+            sdk=$(DEVELOPER_DIR="$dev" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)
+            [[ -n "$sdk" ]] || continue
+            major=${sdk%%.*}
+            rest=${sdk#*.}
+            minor=${rest%%.*}
+            [[ "$minor" == "$sdk" ]] && minor=0
+            if (( major > best_major || (major == best_major && minor > best_minor) )); then
+              best_major=$major
+              best_minor=$minor
+              selected="$dev"
+            fi
+          done
+          if [[ -n "$selected" ]]; then
+            export DEVELOPER_DIR="$selected"
+            printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          printf 'iOS SDK: %s\n' "$sdk"
+          if [[ ${sdk%%.*} -lt 26 ]]; then
+            echo '::error::Shizuku requires the iOS 26 SDK or later.'
+            exit 1
+          fi
+
+      - name: Build Release and package unsigned IPA
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/shizuku-ios-ipa"
+          export SHIZUKU_IOS_CACHE_DIR="$RUNNER_TEMP/shizuku-ios-cache"
+          ./scripts/build-ios-ipa.sh "$output"
+          cd "$output"
+          shopt -s nullglob
+          archives=(Shizuku-*-iOS.ipa)
+          if [[ ${#archives[@]} -ne 1 ]]; then
+            echo '::error::Expected one Shizuku IPA.'
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            app_version=${archives[0]#Shizuku-}
+            app_version=${app_version%-iOS.ipa}
+            release_version=${GITHUB_REF_NAME#shizuku-v}
+            release_version=${release_version%%-*}
+            if [[ "$app_version" != "$release_version" ]]; then
+              echo '::error::The release tag version must match the packaged app version.'
+              exit 1
+            fi
+          fi
+          /usr/bin/shasum -a 256 "${archives[0]}" > SHA256SUMS.txt
+          printf 'name=%s\n' "${archives[0]%.ipa}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            ${{ runner.temp }}/shizuku-ios-ipa/*.ipa
+            ${{ runner.temp }}/shizuku-ios-ipa/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

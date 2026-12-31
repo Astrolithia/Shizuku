@@ -10,14 +10,15 @@ settings:
     GENERATE_INFOPLIST_FILE: YES
     TARGETED_DEVICE_FAMILY: '1'
     SUPPORTS_MACCATALYST: NO
-    MARKETING_VERSION: '0.2.0'
-    CURRENT_PROJECT_VERSION: '2'
     CODE_SIGN_STYLE: Automatic
 targets:
   Shizuku:
     platform: iOS
     type: application
     sources: [Shizuku]
+    configFiles:
+      Debug: Shizuku.xcconfig
+      Release: Shizuku.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.astrolithia.Shizuku
