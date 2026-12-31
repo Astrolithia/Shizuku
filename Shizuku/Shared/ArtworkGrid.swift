@@ -16,7 +16,7 @@ struct ArtworkGrid: View {
     var onLoadMore: (() -> Void)?
 
     @State private var gridWidth: CGFloat = 0
-    @ScaledMetric(relativeTo: .footnote) private var captionHeight: CGFloat = 31
+    @ScaledMetric(relativeTo: .footnote) private var captionHeight: CGFloat = 36
 
     private var resolvedLayout: ShizukuGridLayout {
         let effectiveRegular = adaptiveRegularColumns && horizontalSizeClass == .regular
@@ -39,9 +39,9 @@ struct ArtworkGrid: View {
         let lanes = ArtworkWaterfall.distribute(
             displayed,
             columns: count,
-            imageWidth: max(1, columnWidth - 6),
-            // Two text lines, padding, and the gap to the next card.
-            overhead: captionHeight + 16 + layout.rowSpacing
+            imageWidth: max(1, columnWidth),
+            // Two text lines + 20pt vertical caption padding + row gap.
+            overhead: captionHeight + 20 + layout.rowSpacing
         )
 
         VStack(spacing: 12) {
@@ -75,7 +75,7 @@ struct ArtworkGrid: View {
             )
         }
         .buttonStyle(.plain)
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 16, style: .continuous))
         .artworkImageContextMenu(work: item.work)
         .accessibilityIdentifier("work-\(item.id)")
         .onAppear {
@@ -116,6 +116,8 @@ private struct ArtworkCard: View {
     let rank: Int?
     let blurReason: String?
 
+    private static let cardShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
@@ -133,18 +135,18 @@ private struct ArtworkCard: View {
                             .background(.black.opacity(0.65), in: .capsule)
                     }
                 }
-                .clipShape(.rect(cornerRadius: 11))
+                .clipped()
                 .overlay(alignment: .topLeading) {
-                    if let rank { RankBadge(rank: rank).padding(7) }
+                    if let rank { RankBadge(rank: rank).padding(8) }
                 }
                 .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         if work.pageCount > 1 {
                             Text("\(work.pageCount)P")
                                 .font(.caption2.bold()).monospacedDigit()
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 3)
-                                .background(.black.opacity(0.55), in: .capsule)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(.black.opacity(0.58), in: .capsule)
                         }
                         if library.isBookmarked(work) {
                             Image(systemName: "heart.fill").font(.caption)
@@ -152,16 +154,35 @@ private struct ArtworkCard: View {
                                 .accessibilityLabel("已收藏")
                         }
                     }
-                    .padding(6)
+                    .padding(8)
                 }
-            Text(work.title).font(.footnote.bold()).padding(.top, 6)
-            Text(work.artist).font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(work.title)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    Avatar(work: work, size: 15)
+                    Text(work.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 11)
+            .padding(.top, 9)
+            .padding(.bottom, 11)
         }
-        .padding(3).lineLimit(1)
-        .background(.thinMaterial, in: .rect(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.6) }
-        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-        .contentShape(.rect(cornerRadius: 14))
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(Self.cardShape)
+        .overlay {
+            Self.cardShape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.6)
+        }
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+        .contentShape(Self.cardShape)
     }
 }
 

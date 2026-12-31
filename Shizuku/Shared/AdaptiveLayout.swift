@@ -20,15 +20,15 @@ struct ShizukuGridLayout: Equatable, Sendable {
             columns = 1
             columnSpacing = 10
             rowSpacing = 12
-            horizontalPadding = isRegularWidth ? 24 : 15
+            horizontalPadding = isRegularWidth ? 24 : 14
             return
         }
 
         guard isRegularWidth else {
             columns = max(1, compactColumns)
-            columnSpacing = 6
-            rowSpacing = 10
-            horizontalPadding = 15
+            columnSpacing = 10
+            rowSpacing = 12
+            horizontalPadding = 14
             return
         }
 
@@ -59,9 +59,9 @@ struct ShizukuGridLayout: Equatable, Sendable {
             rowSpacing = 12
             horizontalPadding = 20
         } else {
-            columnSpacing = 8
-            rowSpacing = 10
-            horizontalPadding = 16
+            columnSpacing = 10
+            rowSpacing = 12
+            horizontalPadding = 14
         }
     }
 

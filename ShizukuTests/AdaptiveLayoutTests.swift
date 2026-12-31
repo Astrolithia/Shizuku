@@ -27,8 +27,8 @@ struct AdaptiveLayoutTests {
     func compactAndAccessibilityFallback() {
         let phone = ShizukuGridLayout(paneWidth: 393, isRegularWidth: false, compactColumns: 2)
         #expect(phone.columns == 2)
-        #expect(phone.columnSpacing == 6)
-        #expect(phone.horizontalPadding == 15)
+        #expect(phone.columnSpacing == 10)
+        #expect(phone.horizontalPadding == 14)
 
         let phoneThree = ShizukuGridLayout(paneWidth: 393, isRegularWidth: false, compactColumns: 3)
         #expect(phoneThree.columns == 3)

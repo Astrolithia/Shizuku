@@ -281,10 +281,10 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(left.minY, right.minY, accuracy: 1)
         XCTAssertEqual(left.width, right.width, accuracy: 1)
         XCTAssertLessThan(left.maxX, right.minX)
-        // 102 is portrait, 103 is landscape. 104 should fill the space below 103.
-        XCTAssertEqual(left.height - right.height, (left.width - 6) * 2 / 3, accuracy: 3)
+        // 102 is portrait (3:4), 103 is landscape (3:2). Full-bleed card images yield width * 2/3 delta.
+        XCTAssertEqual(left.height - right.height, left.width * 2 / 3, accuracy: 3)
         XCTAssertEqual(right.minX, next.minX, accuracy: 1)
-        XCTAssertEqual(next.minY - right.maxY, 10, accuracy: 1)
+        XCTAssertEqual(next.minY - right.maxY, 12, accuracy: 1.5)
         XCTAssertLessThan(next.minY, left.maxY)
     }
 
