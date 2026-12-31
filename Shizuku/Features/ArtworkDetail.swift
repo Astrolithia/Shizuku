@@ -4,19 +4,21 @@ struct ArtworkDetail: View {
     @Environment(Library.self) private var library
     let work: Artwork
     @State private var expanded = false
+    @State private var related: [Artwork] = []
+    @State private var loadingRelated = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: -26) {
                 Button { expanded = true } label: {
-                    Image(work.image).resizable().scaledToFit()
+                    FullArtworkImage(media: work.media)
                 }
                 .buttonStyle(.plain).accessibilityLabel("全屏查看作品")
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(work.title).font(.title.bold())
-                            Text("\(work.date)  ·  示例 ID \(work.id)").font(.footnote).foregroundStyle(.secondary)
+                            Text(metadataText).font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
                         BookmarkButton(work: work)
@@ -35,9 +37,18 @@ struct ArtworkDetail: View {
                 .padding(20).background(.regularMaterial, in: .rect(cornerRadius: 26))
                 .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
             }
-            ArtworkGrid(works: library.catalog.works.filter {
-                $0.id != work.id && ($0.artist == work.artist || !Set($0.tags).isDisjoint(with: work.tags))
-            })
+
+            if loadingRelated && related.isEmpty {
+                ProgressView()
+                    .padding(.vertical, 32)
+            } else if !related.isEmpty {
+                ArtworkGrid(works: related)
+            }
+        }
+        .task(id: "\(library.isLiveMode)-\(work.id)") {
+            loadingRelated = true
+            related = await library.relatedWorks(for: work)
+            loadingRelated = false
         }
         .background(.canvas).ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
@@ -49,12 +60,23 @@ struct ArtworkDetail: View {
         .fullScreenCover(isPresented: $expanded) {
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
-                Image(work.image).resizable().scaledToFit().frame(maxHeight: .infinity)
+                FullArtworkImage(media: work.media)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Button("关闭", systemImage: "xmark") { expanded = false }
                     .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
                     .controlSize(.large).padding()
             }.preferredColorScheme(.dark)
         }
+    }
+
+    private var metadataText: String {
+        var parts: [String] = []
+        if !work.date.isEmpty { parts.append(work.date) }
+        parts.append(library.isLiveMode ? "ID \(work.id)" : "示例 ID \(work.id)")
+        if work.totalBookmarks > 0 {
+            parts.append("\(work.totalBookmarks) 收藏")
+        }
+        return parts.joined(separator: "  ·  ")
     }
 }
 
@@ -63,7 +85,7 @@ private struct ArtistRow: View {
     let work: Artwork
 
     var body: some View {
-        let following = library.following.contains(work.artist)
+        let following = library.isFollowing(work)
         HStack {
             NavigationLink(value: work.artist) {
                 HStack {
@@ -73,7 +95,7 @@ private struct ArtistRow: View {
                 }
             }.buttonStyle(.plain)
             Spacer()
-            Button { library.toggleFollowing(work.artist) } label: {
+            Button { library.toggleFollowing(work) } label: {
                 Label(following ? "已关注" : "关注", systemImage: following ? "checkmark" : "plus")
                     .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 10)
                     .foregroundStyle(.canvas).background(.primary, in: .capsule)

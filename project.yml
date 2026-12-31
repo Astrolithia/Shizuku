@@ -10,8 +10,8 @@ settings:
     GENERATE_INFOPLIST_FILE: YES
     TARGETED_DEVICE_FAMILY: '1'
     SUPPORTS_MACCATALYST: NO
-    MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '1'
+    MARKETING_VERSION: '0.2.0'
+    CURRENT_PROJECT_VERSION: '2'
     CODE_SIGN_STYLE: Automatic
 targets:
   Shizuku:
@@ -25,6 +25,15 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+  ShizukuTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [ShizukuTests]
+    dependencies:
+      - target: Shizuku
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.astrolithia.ShizukuTests
   ShizukuUITests:
     platform: iOS
     type: bundle.ui-testing
@@ -41,4 +50,4 @@ schemes:
       targets:
         Shizuku: all
     test:
-      targets: [ShizukuUITests]
+      targets: [ShizukuTests, ShizukuUITests]

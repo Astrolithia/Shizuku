@@ -5,19 +5,33 @@ struct ArtworkGrid: View {
     let works: [Artwork]
     var columns = 3
     var firstRank: Int?
+    var isLoadingMore = false
+    var onLoadMore: (() -> Void)?
 
     var body: some View {
         let count = typeSize.isAccessibilitySize ? 1 : columns
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: count), spacing: 10) {
-            ForEach(Array(works.enumerated()), id: \.element.id) { index, work in
-                NavigationLink(value: work) {
-                    ArtworkCard(work: work, rank: firstRank.map { $0 + index })
+        VStack(spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: count), spacing: 10) {
+                ForEach(Array(works.enumerated()), id: \.element.id) { index, work in
+                    NavigationLink(value: work) {
+                        ArtworkCard(work: work, rank: firstRank.map { $0 + index })
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("work-\(work.id)")
+                    .onAppear {
+                        if index >= max(works.count - 4, 0) {
+                            onLoadMore?()
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("work-\(work.id)")
+            }
+            .padding(.horizontal, 15)
+
+            if isLoadingMore {
+                ProgressView()
+                    .padding(.vertical, 8)
             }
         }
-        .padding(.horizontal, 15)
     }
 }
 
@@ -29,17 +43,27 @@ private struct ArtworkCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(rank == nil ? 0.74 : 0.84, contentMode: .fit)
-                .overlay { CroppedImage(name: work.image) }
+                .overlay { CroppedImage(media: work.media) }
                 .clipShape(.rect(cornerRadius: 11))
                 .overlay(alignment: .topLeading) {
                     if let rank { RankBadge(rank: rank).padding(7) }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if library.bookmarks.contains(work.id) {
-                        Image(systemName: "heart.fill").font(.caption)
-                            .foregroundStyle(.white).padding(6).background(.pink, in: .circle)
-                            .padding(6).accessibilityLabel("已收藏")
+                    HStack(spacing: 4) {
+                        if work.pageCount > 1 {
+                            Text("\(work.pageCount)P")
+                                .font(.caption2.bold()).monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(.black.opacity(0.55), in: .capsule)
+                        }
+                        if library.isBookmarked(work) {
+                            Image(systemName: "heart.fill").font(.caption)
+                                .foregroundStyle(.white).padding(6).background(.pink, in: .circle)
+                                .accessibilityLabel("已收藏")
+                        }
                     }
+                    .padding(6)
                 }
             Text(work.title).font(.footnote.bold()).padding(.top, 6)
             Text(work.artist).font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
@@ -48,7 +72,7 @@ private struct ArtworkCard: View {
         .background(.thinMaterial, in: .rect(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.6) }
         .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-        .contentShape(.rect)
+        .contentShape(.rect(cornerRadius: 14))
     }
 }
 

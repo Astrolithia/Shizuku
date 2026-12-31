@@ -9,7 +9,7 @@ struct BookmarkButton: View {
     let work: Artwork
 
     var body: some View {
-        let saved = library.bookmarks.contains(work.id)
+        let saved = library.isBookmarked(work)
         Button(saved ? "取消收藏" : "收藏作品", systemImage: saved ? "heart.fill" : "heart") {
             library.toggleBookmark(work)
         }
@@ -55,27 +55,164 @@ struct Chips: View {
 }
 
 struct CroppedImage: View {
-    let name: String
+    let media: ArtworkMedia
+    var useFullResolution = false
+
+    @Environment(\.pixivImageLoader) private var loader
+    @State private var loadedImage: CGImage?
+    @State private var failed = false
 
     var body: some View {
         GeometryReader { proxy in
+            Group {
+                switch media {
+                case let .asset(name):
+                    Image(decorative: name)
+                        .resizable()
+                        .scaledToFill()
+                case let .remote(preview, full):
+                    let targetURL = useFullResolution ? full : preview
+                    if let loadedImage {
+                        Image(decorative: loadedImage, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                    } else if failed {
+                        Rectangle()
+                            .fill(.quaternary)
+                            .overlay {
+                                Image(systemName: "photo")
+                                    .foregroundStyle(.secondary)
+                            }
+                    } else {
+                        Rectangle()
+                            .fill(.quaternary.opacity(0.65))
+                            .task(id: targetURL) {
+                                await fetch(url: targetURL)
+                            }
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        }
+    }
+
+    @MainActor
+    private func fetch(url: URL) async {
+        failed = false
+        if let cached = await loader.cachedImage(for: url) {
+            loadedImage = cached
+            return
+        }
+        do {
+            loadedImage = try await loader.image(for: url)
+        } catch is CancellationError {
+            return
+        } catch {
+            failed = true
+        }
+    }
+}
+
+struct FullArtworkImage: View {
+    let media: ArtworkMedia
+
+    @Environment(\.pixivImageLoader) private var loader
+    @State private var previewImage: CGImage?
+    @State private var fullImage: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        switch media {
+        case let .asset(name):
             Image(decorative: name)
                 .resizable()
-                .scaledToFill()
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
+                .scaledToFit()
+        case let .remote(preview, full):
+            Group {
+                if let image = fullImage ?? previewImage {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                } else if failed {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(.quaternary)
+                        .aspectRatio(0.75, contentMode: .fit)
+                        .overlay {
+                            Label("图片加载失败", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.secondary)
+                        }
+                } else {
+                    Rectangle()
+                        .fill(.quaternary.opacity(0.5))
+                        .aspectRatio(0.75, contentMode: .fit)
+                        .overlay { ProgressView() }
+                }
+            }
+            .task(id: full) {
+                await load(preview: preview, full: full)
+            }
+        }
+    }
+
+    @MainActor
+    private func load(preview: URL, full: URL) async {
+        failed = false
+        if let cachedFull = await loader.cachedImage(for: full) {
+            fullImage = cachedFull
+            return
+        }
+        if let cachedPreview = await loader.cachedImage(for: preview) {
+            previewImage = cachedPreview
+        } else if preview != full {
+            previewImage = try? await loader.image(for: preview)
+        }
+        do {
+            fullImage = try await loader.image(for: full)
+        } catch is CancellationError {
+            return
+        } catch {
+            if previewImage == nil {
+                failed = true
+            }
         }
     }
 }
 
 struct Avatar: View {
-    let work: Artwork
+    let media: ArtworkMedia?
+    let fallbackInitial: String
     var size: CGFloat = 28
 
+    init(work: Artwork, size: CGFloat = 28) {
+        self.media = work.avatar
+        self.fallbackInitial = String(work.artist.prefix(1))
+        self.size = size
+    }
+
+    init(url: URL?, fallbackInitial: String, size: CGFloat = 28) {
+        self.media = url.map { .remote(preview: $0, full: $0) }
+        self.fallbackInitial = fallbackInitial
+        self.size = size
+    }
+
     var body: some View {
-        Image(decorative: work.image).resizable().scaledToFill()
-            .frame(width: size, height: size).clipped().clipShape(.circle)
-            .accessibilityHidden(true)
+        Group {
+            if let media {
+                CroppedImage(media: media)
+            } else {
+                Circle()
+                    .fill(.quaternary)
+                    .overlay {
+                        Text(fallbackInitial)
+                            .font(.system(size: size * 0.42, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
     }
 }
 

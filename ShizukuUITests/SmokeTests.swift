@@ -38,6 +38,16 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testAccountLoginSheetOpens() {
+        let app = launch()
+        tap(app, "openAccount")
+        XCTAssertTrue(app.buttons["pixivOAuthLogin"].waitForExistence(timeout: 5))
+        tap(app, "refreshTokenToggle")
+        XCTAssertTrue(app.secureTextFields["refreshTokenField"].waitForExistence(timeout: 5))
+        tap(app, "closeAccountSheet")
+        XCTAssertTrue(app.buttons["openFeatured"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

@@ -5,25 +5,53 @@ private enum SectionTab: Hashable {
 }
 
 struct RootView: View {
+    @Environment(AuthSession.self) private var auth
+    @Environment(Library.self) private var library
     @State private var tab = SectionTab.discover
+    @State private var showAccountSheet = false
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("发现", systemImage: "square.grid.2x2.fill", value: .discover) {
-                ArtworkStack { DiscoverView() }
+                ArtworkStack {
+                    DiscoverView { showAccountSheet = true }
+                }
             }
             Tab("排行", systemImage: "trophy.fill", value: .ranking) {
-                ArtworkStack { RankingView() }
+                ArtworkStack {
+                    RankingView { showAccountSheet = true }
+                }
             }
             Tab("动态", systemImage: "person.2.fill", value: .activity) {
-                ArtworkStack { CollectionView(isActivity: true) { tab = .discover } }
+                ArtworkStack {
+                    CollectionView(isActivity: true) { tab = .discover }
+                }
             }
             Tab("收藏", systemImage: "heart.fill", value: .bookmarks) {
-                ArtworkStack { CollectionView(isActivity: false) { tab = .discover } }
+                ArtworkStack {
+                    CollectionView(isActivity: false) { tab = .discover }
+                }
             }
             Tab(value: .search, role: .search) {
                 ArtworkStack { SearchView() }
             }
+        }
+        .task {
+            await auth.restore()
+        }
+        .sheet(isPresented: $showAccountSheet) {
+            AccountSheet()
+        }
+        .alert(
+            "操作失败",
+            isPresented: Binding(
+                get: { library.actionError != nil },
+                set: { if !$0 { library.actionError = nil } }
+            )
+        ) {
+            Button("好", role: .cancel) { library.actionError = nil }
+        } message: {
+            Text(library.actionError ?? "")
         }
     }
 }

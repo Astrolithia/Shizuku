@@ -1,28 +1,27 @@
 # Shizuku · 雫
 
-基于 SwiftUI（iOS 26+ Liquid Glass）构建的第三方 Pixiv 客户端骨架工程，视觉与交互延续 Shiori 的产品风格。
+基于 SwiftUI（iOS 26+ Liquid Glass）构建的第三方 Pixiv 客户端，视觉与交互延续 Shiori 的产品风格。
 
-## 当前阶段
+## 已实现功能
 
-当前为 **离线预览骨架（v0.1.0）**，用于跑通核心界面、导航结构与本地状态持久化，尚未接入 Pixiv 账号与线上接口：
-
-- **发现（Discover）**：顶部今日推荐大图渐隐、缩略图切换、分类筛选胶囊与 2/3 列玻璃作品网格
-- **排行（Ranking）**：日榜 / 周榜 / 月榜 / 新人榜 / 原创榜切换、榜首大卡与双列排名网格
-- **动态（Activity）**：展示已关注画师的本地示例作品
-- **收藏（Bookmarks）**：展示本机收藏的作品列表（通过 `UserDefaults` 持久化）
-- **搜索（Search）**：独立悬浮搜索标签页，支持最近搜索、热门标签、推荐画师与关键词 / ID 过滤
-- **作品详情（ArtworkDetail）**：大图全屏查看、收藏、关注画师、标签跳转与相关作品推荐
+- **Pixiv OAuth 2.0（PKCE S256）登录**：通过 Apple 原生 `ASWebAuthenticationSession` 完成 `pixiv://account/login` 授权回调，支持 Refresh Token 备用登录、iOS Keychain 安全持久化与令牌自动刷新（含并发刷新去重与 OAuth 失效自动重试）
+- **发现（Discover）**：登录后接入真实 Pixiv 推荐接口（`/v1/illust/recommended`、`/v1/manga/recommended`、`/v1/illust/new`）与分页加载，未登录时提供离线示例预览
+- **排行（Ranking）**：登录后接入 `/v1/illust/ranking`（日榜 `day` / 周榜 `week` / 月榜 `month` / 新人榜 `week_rookie` / 原创榜 `week_original`），支持下拉刷新与无限滚动分页
+- **动态与收藏（Activity / Bookmarks）**：登录后接入 `/v2/illust/follow`、`/v1/user/bookmarks/illust`，支持收藏与关注实时同步（失败自动回滚）
+- **搜索与作品详情（Search / ArtworkDetail）**：登录后接入热门标签（`/v1/trending-tags/illust`）、关键词搜索（`/v1/search/illust`）、相关作品（`/v2/illust/related`）与带 `Referer` 请求头的远程图片加载缓存
 
 ## 项目结构
 
 ```text
 Shizuku/
-├── App/          # 应用入口与根 TabView / NavigationStack 骨架
-├── Domain/       # Artwork、RankingPeriod、ArtworkCatalog 协议、Library 状态与 SampleCatalog
-├── Features/     # 发现、排行、动态/收藏、搜索、作品详情视图
-├── Shared/       # 作品网格卡片与通用玻璃控件
+├── App/          # 应用入口、依赖装配与根 TabView / NavigationStack
+├── Domain/       # Artwork、AuthModels、PixivDTOs、Library 状态与 SampleCatalog
+├── Services/     # PKCE、KeychainStore、PixivAuthService、AuthSession、PixivAPIClient、PixivImageLoader
+├── Features/     # AccountSheet、DiscoverView、RankingView、CollectionView、SearchView、ArtworkDetail
+├── Shared/       # ArtworkGrid、CroppedImage、FullArtworkImage、Avatar 与玻璃控件
 └── Resources/    # AppIcon.icon（雫图标）与本地示例图资源（Scenes.xcassets）
-ShizukuUITests/   # 核心交互与持久化 UI 冒烟测试
+ShizukuTests/     # PKCE、OAuth 刷新、真实响应解码与 Library 单元测试
+ShizukuUITests/   # 核心交互、持久化与登录弹窗 UI 冒烟测试
 project.yml       # XcodeGen 工程描述文件
 ```
 
@@ -31,10 +30,10 @@ project.yml       # XcodeGen 工程描述文件
 使用 Xcode 26+（iOS 26+ 模拟器）：
 
 ```bash
-# 如修改了 project.yml，重新生成工程
+# 重新生成 Xcode 工程
 xcodegen generate
 
-# 构建并运行 UI 冒烟测试
+# 运行单元测试与 UI 冒烟测试
 xcodebuild -project Shizuku.xcodeproj -scheme Shizuku \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   test
