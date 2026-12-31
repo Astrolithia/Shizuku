@@ -14,7 +14,17 @@
   - Pixiv OAuth 凭证仅保存在 iOS Keychain（`KeychainCredentialStore`），测试环境使用 `InMemoryCredentialStore` 隔离，绝不将真实账号凭证或未获授权的第三方插画提交到仓库。
   - 远程 Pixiv 图片统一通过 `PixivImageLoader` 加载，必须携带 `Referer: https://app-api.pixiv.net/`。
 
-## 2. 版本管理与 IPA 发布规范
+## 2. 双模拟器隔离与 Skydive 真号实网验收约定
+
+- **双模拟器分工**：
+  - **自动化测试机**：`iPhone 17 Pro`（UDID `ACA9D507-3D7A-4657-BE8C-5B5B2D54C722`），用于执行 `xcodebuild test`（`ShizukuTests` + `ShizukuUITests`，测试启动带 `-UITesting` 与 `InMemoryCredentialStore`，不污染真实凭据）。
+  - **专属真号验证机**：`iPhone 18 Pro`（UDID `5F95ED7D-55E4-490C-B959-F891BF1A8DAD`），长期保留真实 Pixiv 账号的 Keychain 登录态。**禁止**对该模拟器执行 `simctl erase`、`simctl uninstall` 或登出操作；每次验证新代码只需 `xcodebuild build` → `xcrun simctl install` 覆盖安装 → `xcrun simctl launch` 重启即可无缝保留登录态。
+- **Skydive 实网验收流程**：
+  - 模块完成且 `iPhone 17 Pro` 全量单测/UI 测试通过后，将最新 Debug 包覆盖安装并启动到 `iPhone 18 Pro`，拉起 Xcode `DeviceHub.app`，调用 `skydive-qa run --app "DeviceHub"` 执行有边界的真号实网验收。
+  - **安全边界**：默认采用**严格只读**验收（不登出、不修改关注/收藏、不发公开评论、不保存相册，除非用户当轮明确授权可逆写测试），绝不向 Skydive 传递任何账号密码或 Token。
+  - 如需检查 Xcode UI 测试失败录屏，先用 `ffmpeg` 抽关键帧 PNG 再看图，避免直接读取原始 QuickTime 变帧率 `.mp4`。
+
+## 3. 版本管理与 IPA 发布规范
 
 版本与发布流程延续 Shiori 的标准（详见 `docs/release.md`）：
 
