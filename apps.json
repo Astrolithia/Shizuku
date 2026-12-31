@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.11.1",
-      "versionDate": "2026-12-31T09:11:41Z",
-      "versionDescription": "更新内容\n\n- 修复「发现」页刷新推荐后顶部推荐作品背景、3 张切换缩略图与作者头像不更新的问题，并修复点击缩略图切换推荐作品时背景图不随之切换的缺陷（修正 `CroppedImage` 在远程图片 URL 变更时的任务绑定与状态隔离，并增加 `PixivImageLoader` 同步内存缓存命中实现零闪烁切换）\n- 刷新推荐流成功后自动重置选中项至第 1 张推荐作品，同时支持在小说分类刷新推荐小说与头图\n- 优化画师主页（`ArtistProfileView`）顶部头图与导航栏过渡：移除与内联导航栏冲突的 `.backgroundExtensionEffect()` 硬切边模糊遮罩，改用原生 `.scrollEdgeEffectStyle(.soft, for: .top)` 柔和过渡；未设置自定义头图时头像回退自动做柔和虚化背景\n\n安装说明\n\n- 签名状态：未签名（arm64，iOS 26+），需自行通过 AltStore / SideStore / TrollStore 或个人开发者证书签名侧载。\n- 构建提交：`4767bbb30a8bda4562079d51432143ce4793a28d`\n- SHA-256：`052c188ea737211c18e2cb0fd1b97157d36b25ef65c71835180bff62b7824f9e`",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.1/Shizuku-0.11.1-iOS.ipa",
-      "size": 12353548,
+      "version": "0.12.0",
+      "versionDate": "2026-12-31T10:09:28Z",
+      "versionDescription": "更新内容\n\n作者页全新改版（Apple Music 风格 + 左右滑手势）\n- 沉浸式顶部主视觉：移除旧版大卡片包裹，画师背景图/代表作全出血延伸至状态栏并平滑渐隐入背景，顶部采用 iOS 26 悬浮 Liquid Glass 返回键与「分享 / 更多」胶囊。\n- 居中名字与三键关注区：居中展示头像、大号粗体画师名与精简副标；居中三键阵列集成左  画师资料弹层、中黑白高对比关注主胶囊（长按切换公开/私密关注）与右关注/粉丝入口。\n- 画师资料半屏 Sheet：点击左侧  展开无框 4 列统计条、可选中复制的个人简介及分组玻璃资料链接（含公开收藏与一键复制 Pixiv ID）。\n- 插画/漫画完全解耦与低延迟左右滑动：下方独立悬浮玻璃切换条支持下滑精准吸顶；通过双页常驻 、方向仲裁手势与数据/缩略图预热，实现不与 iOS 26 全屏返回手势冲突的流畅左右滑切换。\n\n瀑布流稳定性与图片加载优化\n- 尺寸保护与零重排： 夹紧极端长图/横图比例（）并兜底缺失尺寸（），支持多页追加前缀零重排与重复 ID 防护。\n- 图片降采样与内存上限控制： 新增 ImageIO 缩略图降采样、 LRU 解码内存预算、系统内存警告自动清理及离屏任务引用计数取消。\n- 浏览体验稳定：优化列数切换偏好持久化、发现页详情返回浏览位置保持及预览条宽度防抖。\n\n---\n\n- 构建信息：版本  · 架构  · 最低系统  · 提交 `ffe48972`（`ffe48972ad2b672d3eb055b876ecbdaa15323674`）\n- 签名状态：未签名 IPA，需自行签名侧载（AltStore / SideStore / TrollStore / 开发者签名等）。",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.12.0/Shizuku-0.12.0-iOS.ipa",
+      "size": 12502553,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.12.0",
+          "buildVersion": "16",
+          "date": "2026-12-31T10:09:28Z",
+          "localizedDescription": "更新内容\n\n作者页全新改版（Apple Music 风格 + 左右滑手势）\n- 沉浸式顶部主视觉：移除旧版大卡片包裹，画师背景图/代表作全出血延伸至状态栏并平滑渐隐入背景，顶部采用 iOS 26 悬浮 Liquid Glass 返回键与「分享 / 更多」胶囊。\n- 居中名字与三键关注区：居中展示头像、大号粗体画师名与精简副标；居中三键阵列集成左  画师资料弹层、中黑白高对比关注主胶囊（长按切换公开/私密关注）与右关注/粉丝入口。\n- 画师资料半屏 Sheet：点击左侧  展开无框 4 列统计条、可选中复制的个人简介及分组玻璃资料链接（含公开收藏与一键复制 Pixiv ID）。\n- 插画/漫画完全解耦与低延迟左右滑动：下方独立悬浮玻璃切换条支持下滑精准吸顶；通过双页常驻 、方向仲裁手势与数据/缩略图预热，实现不与 iOS 26 全屏返回手势冲突的流畅左右滑切换。\n\n瀑布流稳定性与图片加载优化\n- 尺寸保护与零重排： 夹紧极端长图/横图比例（）并兜底缺失尺寸（），支持多页追加前缀零重排与重复 ID 防护。\n- 图片降采样与内存上限控制： 新增 ImageIO 缩略图降采样、 LRU 解码内存预算、系统内存警告自动清理及离屏任务引用计数取消。\n- 浏览体验稳定：优化列数切换偏好持久化、发现页详情返回浏览位置保持及预览条宽度防抖。\n\n---\n\n- 构建信息：版本  · 架构  · 最低系统  · 提交 `ffe48972`（`ffe48972ad2b672d3eb055b876ecbdaa15323674`）\n- 签名状态：未签名 IPA，需自行签名侧载（AltStore / SideStore / TrollStore / 开发者签名等）。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.12.0/Shizuku-0.12.0-iOS.ipa",
+          "size": 12502553,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.11.1",
           "buildVersion": "15",
