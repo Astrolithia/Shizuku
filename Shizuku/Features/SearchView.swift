@@ -194,9 +194,12 @@ struct SearchView: View {
                 activeFilterSummaryStrip
             }
 
-            if searchMode == .artworks {
+            switch searchMode {
+            case .artworks:
                 SearchGrid(term: query, options: options)
-            } else {
+            case .novels:
+                NovelSearchList(term: query)
+            case .users:
                 UserSearchList(term: query)
             }
         }
@@ -598,6 +601,95 @@ private struct UserSearchList: View {
             let page = try await library.loadNextUserConnections(url: nextURL)
             var seen = Set(users.map(\.id))
             users.append(contentsOf: page.users.filter { seen.insert($0.id).inserted })
+            self.nextURL = page.nextURL
+        } catch {
+            return
+        }
+    }
+}
+
+private struct NovelSearchList: View {
+    @Environment(Library.self) private var library
+    let term: String
+
+    @State private var novels: [NovelItem] = []
+    @State private var nextURL: URL?
+    @State private var isLoading = false
+    @State private var isPaging = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Group {
+            if isLoading && novels.isEmpty {
+                ProgressView("正在搜索小说…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 64)
+            } else if let errorMessage, novels.isEmpty {
+                ContentUnavailableView {
+                    Label("搜索小说失败", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("重试") { Task { await runSearch() } }
+                        .buttonStyle(.glass)
+                }
+                .padding(.vertical, 48)
+            } else if novels.isEmpty {
+                ContentUnavailableView("未找到相关小说", systemImage: "book.closed")
+                    .padding(.vertical, 48)
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(Array(novels.enumerated()), id: \.element.id) { index, item in
+                        NavigationLink(value: item) {
+                            NovelCard(novel: item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("searchNovel-\(item.id)")
+                        .onAppear {
+                            if index >= max(novels.count - 3, 0) {
+                                Task { await loadMore() }
+                            }
+                        }
+                    }
+                    if isPaging {
+                        ProgressView()
+                            .padding(.vertical, 10)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 20)
+            }
+        }
+        .task(id: "\(library.isLiveMode)-\(term)") {
+            await runSearch()
+        }
+    }
+
+    @MainActor
+    private func runSearch() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let page = try await library.searchNovels(term: term)
+            novels = page.novels
+            nextURL = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadMore() async {
+        guard let nextURL, !isPaging, !isLoading else { return }
+        isPaging = true
+        defer { isPaging = false }
+        do {
+            let page = try await library.nextNovelsPage(url: nextURL)
+            var seen = Set(novels.map(\.id))
+            novels.append(contentsOf: page.novels.filter { seen.insert($0.id).inserted })
             self.nextURL = page.nextURL
         } catch {
             return

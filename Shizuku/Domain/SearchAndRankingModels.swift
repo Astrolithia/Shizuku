@@ -2,6 +2,7 @@ import Foundation
 
 enum SearchMode: String, CaseIterable, Identifiable, Hashable, Sendable {
     case artworks
+    case novels
     case users
 
     var id: String { rawValue }
@@ -9,6 +10,7 @@ enum SearchMode: String, CaseIterable, Identifiable, Hashable, Sendable {
     var title: String {
         switch self {
         case .artworks: "作品"
+        case .novels: "小说"
         case .users: "画师"
         }
     }

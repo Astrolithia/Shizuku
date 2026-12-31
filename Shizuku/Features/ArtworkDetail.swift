@@ -255,9 +255,27 @@ struct ArtworkDetail: View {
     @ViewBuilder
     private var badgesSection: some View {
         let items = metadataBadges
-        if !items.isEmpty {
+        if !items.isEmpty || work.series != nil {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    if let series = work.series {
+                        NavigationLink(value: MangaSeriesRoute(id: series.id, title: series.title)) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "books.vertical")
+                                Text("系列：\(series.title)")
+                                Image(systemName: "chevron.right").font(.caption2.bold())
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.indigo)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.indigo.opacity(0.14), in: .capsule)
+                            .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("openMangaSeriesButton")
+                    }
+
                     ForEach(items, id: \.label) { item in
                         Label(item.label, systemImage: item.symbol)
                             .font(.caption.weight(.medium))
@@ -407,9 +425,6 @@ struct ArtworkDetail: View {
         }
         if work.totalBookmarks > 0 {
             items.append(BadgeItem(label: "\(work.totalBookmarks) 收藏", symbol: "heart", tint: .pink))
-        }
-        if let series = work.series {
-            items.append(BadgeItem(label: "系列：\(series.title)", symbol: "books.vertical", tint: .indigo))
         }
         return items
     }

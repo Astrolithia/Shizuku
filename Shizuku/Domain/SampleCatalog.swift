@@ -12,7 +12,8 @@ struct SampleCatalog: ArtworkCatalog {
             width: 1440,
             height: 1920,
             totalViews: 18420,
-            totalBookmarks: 2640
+            totalBookmarks: 2640,
+            series: ArtworkSeries(id: 7001, title: "盛夏海岸物语")
         ),
         .init(
             id: 102,

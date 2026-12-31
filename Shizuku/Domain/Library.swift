@@ -14,6 +14,8 @@ final class Library {
     private(set) var offlineBookmarkRecords: [Int: OfflineBookmarkRecord]
     private(set) var following: Set<String>
     private(set) var offlineFollowVisibility: [String: PixivVisibility]
+    private(set) var offlineWatchedSeriesIDs: Set<Int>
+    private(set) var offlineNovelBookmarks: Set<Int>
     private(set) var recent: [String]
     private var offlineCommentsByWork: [Int: [ArtworkComment]] = [:]
     private var offlineRepliesByComment: [Int: [ArtworkComment]] = [:]
@@ -65,7 +67,20 @@ final class Library {
     private(set) var recommendedUsersPaging = false
     private(set) var recommendedUsersError: String?
 
+    private(set) var mangaWatchlist: [MangaWatchlistItem] = []
+    private(set) var mangaWatchlistNextURL: URL?
+    private(set) var mangaWatchlistLoading = false
+    private(set) var mangaWatchlistPaging = false
+    private(set) var mangaWatchlistError: String?
+
+    private(set) var novelWorks: [NovelFeedKind: [NovelItem]] = [:]
+    private(set) var novelNextURL: [NovelFeedKind: URL] = [:]
+    private(set) var novelLoading: Set<NovelFeedKind> = []
+    private(set) var novelPaging: Set<NovelFeedKind> = []
+    private(set) var novelError: [NovelFeedKind: String] = [:]
+
     private(set) var liveBookmarks: Set<Int> = []
+    private(set) var liveNovelBookmarks: Set<Int> = []
     private(set) var liveFollowingArtistIDs: Set<Int> = []
     private(set) var liveFollowVisibilityByUserID: [Int: PixivVisibility] = [:]
     var actionError: String?
@@ -110,6 +125,8 @@ final class Library {
         }
         following = savedFollowing
         offlineFollowVisibility = initialFollowVisibility
+        offlineWatchedSeriesIDs = Set(defaults.array(forKey: "demo.mangaWatchlist") as? [Int] ?? [7001])
+        offlineNovelBookmarks = Set(defaults.array(forKey: "demo.novelBookmarks") as? [Int] ?? [])
 
         recent = defaults.stringArray(forKey: "demo.recent") ?? []
         seedOfflineComments()
@@ -264,7 +281,18 @@ final class Library {
         recommendedUsersLoading = false
         recommendedUsersPaging = false
         recommendedUsersError = nil
+        mangaWatchlist = []
+        mangaWatchlistNextURL = nil
+        mangaWatchlistLoading = false
+        mangaWatchlistPaging = false
+        mangaWatchlistError = nil
+        novelWorks = [:]
+        novelNextURL = [:]
+        novelLoading = []
+        novelPaging = []
+        novelError = [:]
         liveBookmarks = []
+        liveNovelBookmarks = []
         liveFollowingArtistIDs = []
         liveFollowVisibilityByUserID = [:]
         actionError = nil
@@ -1115,6 +1143,358 @@ final class Library {
             throw PixivAPIError.authenticationRequired
         }
         return try await api.ugoiraMetadata(illustID: illustID)
+    }
+
+    // MARK: - Manga Series, Watchlist & Novels (M5)
+
+    var offlineNovels: [NovelItem] {
+        [
+            NovelItem(
+                id: 8101,
+                title: "潮汐来信 · 第一章：海风与电车站",
+                caption: "盛夏放学后在海边小站拾到的一封未寄出的信，讲述关于夏末与重逢的短篇连载。",
+                cover: .asset("midsummer"),
+                authorName: "青井",
+                authorID: nil,
+                authorAvatar: .asset("midsummer"),
+                date: "7 月 27 日",
+                tags: ["夏天", "海边", "青春"],
+                textLength: 1280,
+                pageCount: 2,
+                totalViews: 4320,
+                totalBookmarks: 680,
+                xRestrict: 0,
+                aiType: 1,
+                series: ArtworkSeries(id: 7101, title: "潮汐来信"),
+                initialBookmarked: false
+            ),
+            NovelItem(
+                id: 8102,
+                title: "潮汐来信 · 第二章：蓝色时刻的灯塔",
+                caption: "日落之后到入夜之前，海平线尽头亮起第一束灯塔微光。",
+                cover: .asset("azur"),
+                authorName: "青井",
+                authorID: nil,
+                authorAvatar: .asset("midsummer"),
+                date: "7 月 28 日",
+                tags: ["星空", "海边", "连载"],
+                textLength: 1460,
+                pageCount: 2,
+                totalViews: 3890,
+                totalBookmarks: 590,
+                xRestrict: 0,
+                aiType: 1,
+                series: ArtworkSeries(id: 7101, title: "潮汐来信"),
+                initialBookmarked: false
+            ),
+            NovelItem(
+                id: 8103,
+                title: "樱花车站的失物招领处",
+                caption: "春风吹过旧站台，站长抽屉里保存着二十年前的蓝色玻璃珠。",
+                cover: .asset("bloom"),
+                authorName: "花音",
+                authorID: nil,
+                authorAvatar: .asset("bloom"),
+                date: "7 月 24 日",
+                tags: ["樱花", "治愈", "短篇"],
+                textLength: 920,
+                pageCount: 1,
+                totalViews: 2640,
+                totalBookmarks: 410,
+                xRestrict: 0,
+                aiType: 1,
+                series: nil,
+                initialBookmarked: false
+            )
+        ]
+    }
+
+    var displayedMangaWatchlist: [MangaWatchlistItem] {
+        if isLiveMode {
+            return mangaWatchlist
+        }
+        guard offlineWatchedSeriesIDs.contains(7001) else { return [] }
+        return [
+            MangaWatchlistItem(
+                id: 7001,
+                title: "盛夏海岸物语",
+                latestContentID: 112,
+                lastPublishedDate: "7 月 27 日",
+                publishedCount: 3,
+                cover: .asset("midsummer"),
+                authorName: "青井",
+                authorID: nil
+            )
+        ]
+    }
+
+    func loadMangaSeries(id: Int) async throws -> MangaSeriesPage {
+        if isLiveMode {
+            let page = try await api.illustSeries(seriesID: id)
+            ingestStatuses(from: page.works)
+            return page
+        }
+
+        let seriesWorks = catalog.works.filter { $0.artist == "青井" }
+        let detail = MangaSeriesDetail(
+            id: id,
+            title: "盛夏海岸物语",
+            caption: "青井的盛夏海边插画与漫画合集，按时间顺序收录海岸线的清晨、白昼与黎明。",
+            cover: .asset("midsummer"),
+            workCount: seriesWorks.count,
+            createDate: "7 月 27 日",
+            author: ArtistRoute(id: nil, name: "青井", avatar: .asset("midsummer")),
+            watchlistAdded: offlineWatchedSeriesIDs.contains(id)
+        )
+        return MangaSeriesPage(detail: detail, works: seriesWorks, nextURL: nil)
+    }
+
+    func loadMoreMangaSeries(url: URL) async throws -> MangaSeriesPage {
+        let page = try await api.nextIllustSeriesPage(url: url)
+        ingestStatuses(from: page.works)
+        return page
+    }
+
+    func loadMangaWatchlist(force: Bool = false) async {
+        guard isLiveMode else { return }
+        if !force, !mangaWatchlist.isEmpty { return }
+        guard !mangaWatchlistLoading else { return }
+
+        mangaWatchlistLoading = true
+        mangaWatchlistError = nil
+        defer { mangaWatchlistLoading = false }
+
+        do {
+            let page = try await api.mangaWatchlist()
+            var seen: Set<Int> = []
+            mangaWatchlist = page.series.filter { seen.insert($0.id).inserted }
+            mangaWatchlistNextURL = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            mangaWatchlistError = error.localizedDescription
+        }
+    }
+
+    func loadMoreMangaWatchlist() async {
+        guard isLiveMode, let nextURL = mangaWatchlistNextURL, !mangaWatchlistPaging, !mangaWatchlistLoading else { return }
+        mangaWatchlistPaging = true
+        defer { mangaWatchlistPaging = false }
+
+        do {
+            let page = try await api.nextMangaWatchlistPage(url: nextURL)
+            var seen = Set(mangaWatchlist.map(\.id))
+            mangaWatchlist.append(contentsOf: page.series.filter { seen.insert($0.id).inserted })
+            mangaWatchlistNextURL = page.nextURL
+        } catch {
+            return
+        }
+    }
+
+    func setMangaWatchlist(seriesID: Int, watching: Bool) async throws {
+        if isLiveMode {
+            try await api.setMangaWatchlist(seriesID: seriesID, watching: watching)
+            if !watching {
+                mangaWatchlist.removeAll { $0.id == seriesID }
+            }
+            return
+        }
+        if watching {
+            offlineWatchedSeriesIDs.insert(seriesID)
+        } else {
+            offlineWatchedSeriesIDs.remove(seriesID)
+        }
+        defaults.set(Array(offlineWatchedSeriesIDs), forKey: "demo.mangaWatchlist")
+    }
+
+    func displayedNovels(for feed: NovelFeedKind) -> [NovelItem] {
+        if isLiveMode {
+            return novelWorks[feed] ?? []
+        }
+        switch feed {
+        case .recommended, .latest:
+            return offlineNovels
+        case .rankingDay, .rankingWeek:
+            return offlineNovels.sorted { $0.totalBookmarks > $1.totalBookmarks }
+        case .following:
+            return offlineNovels.filter { following.contains($0.authorName) }
+        case .bookmarks:
+            return offlineNovels.filter { offlineNovelBookmarks.contains($0.id) }
+        }
+    }
+
+    func isNovelBookmarked(_ novel: NovelItem) -> Bool {
+        isLiveMode ? liveNovelBookmarks.contains(novel.id) : offlineNovelBookmarks.contains(novel.id)
+    }
+
+    func toggleNovelBookmark(_ novel: NovelItem) {
+        if isLiveMode {
+            let next = !liveNovelBookmarks.contains(novel.id)
+            if next {
+                liveNovelBookmarks.insert(novel.id)
+            } else {
+                liveNovelBookmarks.remove(novel.id)
+            }
+            Task {
+                do {
+                    try await api.setNovelBookmark(novelID: novel.id, bookmarked: next)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    if next {
+                        liveNovelBookmarks.remove(novel.id)
+                    } else {
+                        liveNovelBookmarks.insert(novel.id)
+                    }
+                    actionError = error.localizedDescription
+                }
+            }
+            return
+        }
+
+        if !offlineNovelBookmarks.insert(novel.id).inserted {
+            offlineNovelBookmarks.remove(novel.id)
+        }
+        defaults.set(Array(offlineNovelBookmarks), forKey: "demo.novelBookmarks")
+    }
+
+    func loadNovels(feed: NovelFeedKind, force: Bool = false) async {
+        guard isLiveMode else { return }
+        if !force, let existing = novelWorks[feed], !existing.isEmpty { return }
+        guard !novelLoading.contains(feed) else { return }
+
+        novelLoading.insert(feed)
+        novelError[feed] = nil
+        defer { novelLoading.remove(feed) }
+
+        do {
+            let page = try await api.novels(feed: feed, userID: auth.userID)
+            ingestNovelStatuses(from: page.novels)
+            novelWorks[feed] = deduplicatedNovels(page.novels)
+            novelNextURL[feed] = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            novelError[feed] = error.localizedDescription
+        }
+    }
+
+    func loadMoreNovels(feed: NovelFeedKind) async {
+        guard isLiveMode,
+              let nextURL = novelNextURL[feed],
+              !novelPaging.contains(feed),
+              !novelLoading.contains(feed)
+        else { return }
+
+        novelPaging.insert(feed)
+        defer { novelPaging.remove(feed) }
+
+        do {
+            let page = try await api.nextNovelsPage(url: nextURL)
+            ingestNovelStatuses(from: page.novels)
+            novelWorks[feed] = deduplicatedNovels((novelWorks[feed] ?? []) + page.novels)
+            novelNextURL[feed] = page.nextURL
+        } catch {
+            return
+        }
+    }
+
+    func searchNovels(term: String) async throws -> NovelPage {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        guard isLiveMode else {
+            let matched = offlineNovels.filter { novel in
+                novel.title.localizedStandardContains(trimmed)
+                    || novel.authorName.localizedStandardContains(trimmed)
+                    || novel.caption.localizedStandardContains(trimmed)
+                    || novel.tags.contains { $0.localizedStandardContains(trimmed) }
+            }
+            return NovelPage(novels: matched, nextURL: nil)
+        }
+        let page = try await api.searchNovels(query: trimmed)
+        ingestNovelStatuses(from: page.novels)
+        return NovelPage(novels: deduplicatedNovels(page.novels), nextURL: page.nextURL)
+    }
+
+    func nextNovelsPage(url: URL) async throws -> NovelPage {
+        let page = try await api.nextNovelsPage(url: url)
+        ingestNovelStatuses(from: page.novels)
+        return NovelPage(novels: deduplicatedNovels(page.novels), nextURL: page.nextURL)
+    }
+
+    func loadNovelSeries(seriesID: Int) async throws -> [NovelItem] {
+        if isLiveMode {
+            var collected: [NovelItem] = []
+            var page = try await api.novelSeries(seriesID: seriesID)
+            ingestNovelStatuses(from: page.novels)
+            collected.append(contentsOf: page.novels)
+            var hops = 0
+            while let next = page.nextURL, hops < 5 {
+                page = try await api.nextNovelsPage(url: next)
+                ingestNovelStatuses(from: page.novels)
+                collected.append(contentsOf: page.novels)
+                hops += 1
+            }
+            return deduplicatedNovels(collected)
+        }
+        return offlineNovels.filter { $0.series?.id == seriesID }
+    }
+
+    func loadNovelDocument(novelID: Int) async throws -> NovelDocument {
+        if isLiveMode {
+            return try await api.novelDocument(novelID: novelID)
+        }
+
+        let sampleText: String = switch novelID {
+        case 8101:
+            """
+            [chapter:第一章 · 海风与电车站]
+            盛夏的午后，沿着海岸线行驶的电车缓缓驶入无人小站。站台外侧的电线杆在积雨云下投出修长的影子，远处海面闪烁着细碎的[[rb:雫>しずく]]般的反光。
+
+            我在候车长椅的角落发现了一封没有贴邮票的信封，封口只用蓝色胶带轻轻粘着。
+
+            [pixivimage:101]
+            [newpage]
+            [chapter:尾声 · 寄给下一个夏天]
+            展开信纸，里面只写着短短两行字：「如果你也在七月末的海边听见潮声，请把这封信带到灯塔下吧。」
+
+            海风吹动纸页，远方列车汽笛响起，新的旅程就在那一刻悄然开始。
+            """
+        case 8102:
+            """
+            [chapter:第二章 · 蓝色时刻的灯塔]
+            太阳落入海平面后的十五分钟，天空染上一层通透的群青色。灯塔的旋转光束掠过防波堤，照亮了石阶上早已等待的身影。
+
+            [pixivimage:103]
+            [newpage]
+            「你果然带着那封信来了。」对方微笑着抬起头，头顶是刚刚亮起的夏夜星空。
+            """
+        default:
+            """
+            [chapter:春风与蓝色玻璃珠]
+            樱花季的最后一天，旧车站的失物招领箱里静静躺着一枚透亮的蓝色玻璃珠。透过它望向天空，云朵和花瓣仿佛都停驻在了永不褪色的春天里。
+            """
+        }
+        return NovelDocumentParser.parse(rawText: sampleText)
+    }
+
+    func savedNovelPage(for novelID: Int) -> Int {
+        defaults.integer(forKey: "novel.progress.\(novelID)")
+    }
+
+    func saveNovelPage(_ pageIndex: Int, for novelID: Int) {
+        defaults.set(max(pageIndex, 0), forKey: "novel.progress.\(novelID)")
+    }
+
+    private func ingestNovelStatuses(from novels: [NovelItem]) {
+        for novel in novels where novel.initialBookmarked {
+            liveNovelBookmarks.insert(novel.id)
+        }
+    }
+
+    private func deduplicatedNovels(_ novels: [NovelItem]) -> [NovelItem] {
+        var seen: Set<Int> = []
+        return novels.filter { seen.insert($0.id).inserted }
     }
 
     // MARK: - Private Helpers

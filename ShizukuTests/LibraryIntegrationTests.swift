@@ -105,6 +105,38 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
     func spotlightArticles(category: String) async throws -> SpotlightPage { .empty }
     func nextSpotlightArticlesPage(url: URL) async throws -> SpotlightPage { .empty }
     func recommendedUsers() async throws -> UserPreviewPage { .empty }
+    func illustSeries(seriesID: Int) async throws -> MangaSeriesPage { .empty }
+    func nextIllustSeriesPage(url: URL) async throws -> MangaSeriesPage { .empty }
+    func mangaWatchlist() async throws -> MangaWatchlistPage { .empty }
+    func nextMangaWatchlistPage(url: URL) async throws -> MangaWatchlistPage { .empty }
+    func setMangaWatchlist(seriesID: Int, watching: Bool) async throws {}
+    func novels(feed: NovelFeedKind, userID: Int?) async throws -> NovelPage { .empty }
+    func searchNovels(query: String) async throws -> NovelPage { .empty }
+    func novelSeries(seriesID: Int) async throws -> NovelPage { .empty }
+    func nextNovelsPage(url: URL) async throws -> NovelPage { .empty }
+    func novelDetail(novelID: Int) async throws -> NovelItem {
+        NovelItem(
+            id: novelID,
+            title: "Novel \(novelID)",
+            caption: "",
+            cover: nil,
+            authorName: "Author",
+            authorID: 1,
+            authorAvatar: nil,
+            date: "",
+            tags: [],
+            textLength: 100,
+            pageCount: 1,
+            totalViews: 0,
+            totalBookmarks: 0,
+            xRestrict: 0,
+            aiType: 0,
+            series: nil,
+            initialBookmarked: false
+        )
+    }
+    func novelDocument(novelID: Int) async throws -> NovelDocument { NovelDocument(pages: [[]]) }
+    func setNovelBookmark(novelID: Int, bookmarked: Bool) async throws {}
     func trendingTags() async throws -> [TrendingTopic] { [] }
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata {
         UgoiraMetadata(

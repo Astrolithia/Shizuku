@@ -67,6 +67,9 @@ private struct ArtworkStack<Root: View>: View {
                 .navigationDestination(for: UserConnectionRoute.self) { UserConnectionsView(route: $0) }
                 .navigationDestination(for: SpotlightArticle.self) { SpotlightArticleView(article: $0) }
                 .navigationDestination(for: RecommendedArtistsRoute.self) { _ in RecommendedArtistsView() }
+                .navigationDestination(for: MangaSeriesRoute.self) { MangaSeriesView(route: $0) }
+                .navigationDestination(for: MangaWatchlistRoute.self) { _ in MangaWatchlistView() }
+                .navigationDestination(for: NovelItem.self) { NovelReaderView(novel: $0) }
                 .navigationDestination(for: String.self) { term in
                     ResultsView(term: term)
                 }

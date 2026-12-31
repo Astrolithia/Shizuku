@@ -17,6 +17,18 @@ protocol PixivServiceProtocol: Sendable {
     func spotlightArticles(category: String) async throws -> SpotlightPage
     func nextSpotlightArticlesPage(url: URL) async throws -> SpotlightPage
     func recommendedUsers() async throws -> UserPreviewPage
+    func illustSeries(seriesID: Int) async throws -> MangaSeriesPage
+    func nextIllustSeriesPage(url: URL) async throws -> MangaSeriesPage
+    func mangaWatchlist() async throws -> MangaWatchlistPage
+    func nextMangaWatchlistPage(url: URL) async throws -> MangaWatchlistPage
+    func setMangaWatchlist(seriesID: Int, watching: Bool) async throws
+    func novels(feed: NovelFeedKind, userID: Int?) async throws -> NovelPage
+    func searchNovels(query: String) async throws -> NovelPage
+    func novelSeries(seriesID: Int) async throws -> NovelPage
+    func nextNovelsPage(url: URL) async throws -> NovelPage
+    func novelDetail(novelID: Int) async throws -> NovelItem
+    func novelDocument(novelID: Int) async throws -> NovelDocument
+    func setNovelBookmark(novelID: Int, bookmarked: Bool) async throws
     func trendingTags() async throws -> [TrendingTopic]
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata
     func userDetail(userID: Int) async throws -> ArtistProfile
@@ -281,6 +293,141 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
             query: [("filter", "for_ios")]
         )
         return response.toUserPreviewPage()
+    }
+
+    func illustSeries(seriesID: Int) async throws -> MangaSeriesPage {
+        let response: PixivIllustSeriesResponseDTO = try await get(
+            "/v1/illust/series",
+            query: [
+                ("filter", "for_ios"),
+                ("illust_series_id", String(seriesID))
+            ]
+        )
+        return response.toMangaSeriesPage()
+    }
+
+    func nextIllustSeriesPage(url: URL) async throws -> MangaSeriesPage {
+        let response: PixivIllustSeriesResponseDTO = try await get(url: url)
+        return response.toMangaSeriesPage()
+    }
+
+    func mangaWatchlist() async throws -> MangaWatchlistPage {
+        let response: PixivMangaWatchlistResponseDTO = try await get("/v1/watchlist/manga", query: [])
+        return response.toWatchlistPage()
+    }
+
+    func nextMangaWatchlistPage(url: URL) async throws -> MangaWatchlistPage {
+        let response: PixivMangaWatchlistResponseDTO = try await get(url: url)
+        return response.toWatchlistPage()
+    }
+
+    func setMangaWatchlist(seriesID: Int, watching: Bool) async throws {
+        let path = watching ? "/v1/watchlist/manga/add" : "/v1/watchlist/manga/delete"
+        try await post(path, form: [("series_id", String(seriesID))])
+    }
+
+    func novels(feed: NovelFeedKind, userID: Int?) async throws -> NovelPage {
+        let path: String
+        var query: [(String, String)] = [("filter", "for_ios")]
+        switch feed {
+        case .recommended:
+            path = "/v1/novel/recommended"
+        case .rankingDay:
+            path = "/v1/novel/ranking"
+            query.append(("mode", "day"))
+        case .rankingWeek:
+            path = "/v1/novel/ranking"
+            query.append(("mode", "week"))
+        case .following:
+            path = "/v1/novel/follow"
+            query.append(("restrict", "all"))
+        case .bookmarks:
+            guard let userID else { throw PixivAPIError.authenticationRequired }
+            path = "/v1/user/bookmarks/novel"
+            query.append(("user_id", String(userID)))
+            query.append(("restrict", "public"))
+        case .latest:
+            path = "/v1/novel/new"
+        }
+        let response: PixivNovelFeedResponseDTO = try await get(path, query: query)
+        return response.toNovelPage()
+    }
+
+    func searchNovels(query: String) async throws -> NovelPage {
+        let response: PixivNovelFeedResponseDTO = try await get(
+            "/v1/search/novel",
+            query: [
+                ("filter", "for_ios"),
+                ("word", query),
+                ("search_target", "keyword"),
+                ("sort", "date_desc"),
+                ("merge_plain_keyword_results", "true")
+            ]
+        )
+        return response.toNovelPage()
+    }
+
+    func novelSeries(seriesID: Int) async throws -> NovelPage {
+        let response: PixivNovelFeedResponseDTO = try await get(
+            "/v2/novel/series",
+            query: [
+                ("filter", "for_ios"),
+                ("series_id", String(seriesID))
+            ]
+        )
+        return response.toNovelPage()
+    }
+
+    func nextNovelsPage(url: URL) async throws -> NovelPage {
+        let response: PixivNovelFeedResponseDTO = try await get(url: url)
+        return response.toNovelPage()
+    }
+
+    func novelDetail(novelID: Int) async throws -> NovelItem {
+        let response: PixivNovelDetailResponseDTO = try await get(
+            "/v2/novel/detail",
+            query: [("novel_id", String(novelID))]
+        )
+        guard let item = response.novel.toDomain() else {
+            throw PixivAPIError.decoding("该小说已被屏蔽或无法访问")
+        }
+        return item
+    }
+
+    func novelDocument(novelID: Int) async throws -> NovelDocument {
+        var components = URLComponents(
+            url: apiBaseURL.appending(path: "/webview/v2/novel"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [
+            URLQueryItem(name: "id", value: String(novelID)),
+            URLQueryItem(name: "viewer_version", value: "20221031_ai")
+        ]
+        guard let url = components?.url else {
+            throw PixivAPIError.invalidURL
+        }
+        let data = try await sendAuthorized { token in
+            var request = URLRequest(url: url)
+            for (header, value) in PixivConfiguration.standardHeaders(accessToken: token) {
+                request.setValue(value, forHTTPHeaderField: header)
+            }
+            return request
+        }
+        return try NovelDocumentParser.parse(htmlData: data)
+    }
+
+    func setNovelBookmark(novelID: Int, bookmarked: Bool) async throws {
+        if bookmarked {
+            try await post(
+                "/v2/novel/bookmark/add",
+                form: [("novel_id", String(novelID)), ("restrict", "public")]
+            )
+        } else {
+            try await post(
+                "/v1/novel/bookmark/delete",
+                form: [("novel_id", String(novelID))]
+            )
+        }
     }
 
     func trendingTags() async throws -> [TrendingTopic] {

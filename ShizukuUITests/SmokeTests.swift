@@ -193,6 +193,39 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testMangaSeriesWatchlistAndNovelReader() {
+        let app = launch()
+
+        // 1. Open manga series from featured artwork detail & toggle watchlist
+        tap(app, "openFeatured")
+        tap(app, "openMangaSeriesButton")
+        XCTAssertTrue(app.staticTexts["mangaSeriesTitle"].waitForExistence(timeout: 5))
+        tap(app, "mangaWatchlistToggleButton")
+        tap(app, "mangaWatchlistToggleButton")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 2. Open Manga Watchlist from Discover -> 漫画
+        tap(app, "漫画")
+        tap(app, "openMangaWatchlistButton")
+        XCTAssertTrue(app.buttons["watchlistSeries-7001"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 3. Switch to 小说 -> open chaptered novel reader -> flip page & switch theme & open series TOC
+        tap(app, "小说")
+        tap(app, "novel-8101")
+        XCTAssertTrue(app.staticTexts["novelReaderTitle"].waitForExistence(timeout: 5))
+        tap(app, "novelTypographyButton")
+        let themePicker = app.segmentedControls["novelThemePicker"]
+        XCTAssertTrue(themePicker.waitForExistence(timeout: 5))
+        themePicker.buttons["暖纸"].tap()
+        tap(app, "closeTypographySheet")
+
+        tap(app, "novelSeriesTOCButton")
+        tap(app, "novelChapter-8102")
+        XCTAssertTrue(app.staticTexts["novelReaderTitle"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

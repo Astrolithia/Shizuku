@@ -113,6 +113,16 @@ struct CollectionView: View {
         }
         .navigationTitle(isActivity ? "动态" : "收藏")
         .background(.canvas)
+        .toolbar {
+            if !isActivity {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: MangaWatchlistRoute()) {
+                        Label("漫画追更", systemImage: "books.vertical")
+                    }
+                    .accessibilityIdentifier("collectionWatchlistButton")
+                }
+            }
+        }
     }
 
     @ViewBuilder

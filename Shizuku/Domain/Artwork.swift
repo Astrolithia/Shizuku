@@ -123,7 +123,8 @@ struct Artwork: Identifiable, Hashable, Sendable {
         width: Int = 1200,
         height: Int = 1600,
         totalViews: Int = 0,
-        totalBookmarks: Int = 0
+        totalBookmarks: Int = 0,
+        series: ArtworkSeries? = nil
     ) {
         let all = ([image] + extraImages).map(ArtworkMedia.asset)
         self.init(
@@ -141,7 +142,8 @@ struct Artwork: Identifiable, Hashable, Sendable {
             width: width,
             height: height,
             totalViews: totalViews,
-            totalBookmarks: totalBookmarks
+            totalBookmarks: totalBookmarks,
+            series: series
         )
     }
 

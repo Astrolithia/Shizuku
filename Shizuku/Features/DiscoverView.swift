@@ -17,7 +17,10 @@ struct DiscoverView: View {
     ]
 
     private var heroSourceKind: DiscoverFeedKind {
-        selected == .spotlight ? .recommended : selected
+        switch selected {
+        case .spotlight, .novel: .recommended
+        default: selected
+        }
     }
 
     private var activeWorks: [Artwork] {
@@ -113,6 +116,10 @@ struct DiscoverView: View {
                 async let spotlightTask: Void = library.loadSpotlightArticles()
                 async let heroTask: Void = library.loadDiscover(.recommended)
                 _ = await (spotlightTask, heroTask)
+            case .novel:
+                async let heroTask: Void = library.loadDiscover(.recommended)
+                async let novelTask: Void = library.loadNovels(feed: .recommended)
+                _ = await (heroTask, novelTask)
             case .recommended:
                 async let feedTask: Void = library.loadDiscover(.recommended)
                 async let artistsTask: Void = library.loadRecommendedUsers()
@@ -138,6 +145,8 @@ struct DiscoverView: View {
     private var bodyContent: some View {
         if selected == .spotlight {
             spotlightSection
+        } else if selected == .novel {
+            NovelFeedView()
         } else if let selectedTag, showsTagStrip {
             tagRecommendedSection(tag: selectedTag)
         } else if isLoading && activeWorks.isEmpty {
@@ -155,13 +164,28 @@ struct DiscoverView: View {
                 .buttonStyle(.glass)
             }
             .padding(.vertical, 48)
-        } else if selected == .novel {
-            ContentUnavailableView(
-                "暂未接入小说流",
-                systemImage: "books.vertical",
-                description: Text(library.isLiveMode ? "当前已接入插画、漫画、特辑与新作接口，小说阅读将在 M5 补充。" : "当前为离线预览，仅提供插画与特辑。")
-            )
-            .padding(.vertical, 36)
+        } else if selected == .manga {
+            VStack(spacing: 12) {
+                mangaWatchlistBanner
+                if gridEntries.isEmpty {
+                    ContentUnavailableView(
+                        "暂无漫画推荐内容",
+                        systemImage: "photo.on.rectangle.angled",
+                        description: Text(library.isLiveMode ? "下拉刷新试试，或查看上方漫画追更列表。" : "离线示例暂未内置漫画网格，可点击上方进入漫画追更列表。")
+                    )
+                    .padding(.vertical, 28)
+                } else {
+                    GridHeading(title: "漫画", columns: $columns)
+                    ArtworkGrid(
+                        works: gridEntries,
+                        columns: columns,
+                        isLoadingMore: library.discoverPaging.contains(.manga),
+                        onLoadMore: library.isLiveMode ? {
+                            Task { await library.loadMoreDiscover(.manga) }
+                        } : nil
+                    )
+                }
+            }
         } else if gridEntries.isEmpty {
             ContentUnavailableView(
                 "暂无\(selected.rawValue)内容",
@@ -188,6 +212,39 @@ struct DiscoverView: View {
                 } : nil
             )
         }
+    }
+
+    private var mangaWatchlistBanner: some View {
+        NavigationLink(value: MangaWatchlistRoute()) {
+            HStack(spacing: 12) {
+                Image(systemName: "books.vertical.fill")
+                    .font(.title3)
+                    .foregroundStyle(.indigo)
+                    .frame(width: 40, height: 40)
+                    .background(Color.indigo.opacity(0.14), in: .rect(cornerRadius: 12))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("漫画追更列表")
+                        .font(.subheadline.bold())
+                    Text("查看已追更的漫画系列与最新话更新")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 0.6) }
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .accessibilityIdentifier("openMangaWatchlistButton")
     }
 
     private var discoverTagStrip: some View {
