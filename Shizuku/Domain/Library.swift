@@ -1010,27 +1010,29 @@ final class Library {
         }
     }
 
+    private func matchesOfflineSearch(_ work: Artwork, term: String, options: PixivSearchOptions) -> Bool {
+        let textMatch: Bool = switch options.target {
+        case .partialTag:
+            work.matches(term)
+        case .exactTag:
+            work.tags.contains { $0.caseInsensitiveCompare(term) == .orderedSame }
+        case .titleAndCaption:
+            work.title.localizedStandardContains(term) || work.caption.localizedStandardContains(term)
+        }
+        guard textMatch else { return false }
+        if options.aiFilter == .excludeAI && work.isAIGenerated { return false }
+        if !options.mediaFilter.matches(work) { return false }
+        if options.bookmarkThreshold != .any && work.totalBookmarks < options.bookmarkThreshold.rawValue {
+            return false
+        }
+        return true
+    }
+
     func searchWorks(term: String, options: PixivSearchOptions = PixivSearchOptions()) async throws -> FeedPage {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .empty }
         guard isLiveMode else {
-            var filtered = catalog.works.filter { work in
-                let textMatch: Bool = switch options.target {
-                case .partialTag:
-                    work.matches(trimmed)
-                case .exactTag:
-                    work.tags.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
-                case .titleAndCaption:
-                    work.title.localizedStandardContains(trimmed) || work.caption.localizedStandardContains(trimmed)
-                }
-                guard textMatch else { return false }
-                if options.aiFilter == .excludeAI && work.isAIGenerated { return false }
-                if !options.mediaFilter.matches(work) { return false }
-                if options.bookmarkThreshold != .any && work.totalBookmarks < options.bookmarkThreshold.rawValue {
-                    return false
-                }
-                return true
-            }
+            var filtered = catalog.works.filter { matchesOfflineSearch($0, term: trimmed, options: options) }
             switch options.sort {
             case .newest:
                 filtered.sort { $0.id < $1.id }
@@ -1052,8 +1054,13 @@ final class Library {
         guard !trimmed.isEmpty else { return [] }
         guard isLiveMode else {
             return catalog.works
-                .filter { $0.matches(trimmed) && options.mediaFilter.matches($0) }
-                .sorted { $0.totalBookmarks > $1.totalBookmarks }
+                .filter { $0.totalBookmarks > 0 && matchesOfflineSearch($0, term: trimmed, options: options) }
+                .sorted {
+                    if $0.totalBookmarks != $1.totalBookmarks {
+                        return $0.totalBookmarks > $1.totalBookmarks
+                    }
+                    return $0.id < $1.id
+                }
                 .prefix(6)
                 .map { $0 }
         }

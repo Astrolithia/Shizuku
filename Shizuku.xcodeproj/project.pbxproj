@@ -37,6 +37,7 @@
 		70C89A1A211E8D68CE070545 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345FDADD014633AAE5AF1B1E /* AppSettings.swift */; };
 		7843674563E7DBE405859B84 /* DownloadCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 114FE5AB374E18D02DC372C2 /* DownloadCenterView.swift */; };
 		79C0BEC749DEACFEE39E8380 /* PixivAuthAndAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33AC471B229F5B37A509847 /* PixivAuthAndAPITests.swift */; };
+		7BAF3C3834DE270A99D4FA72 /* SearchResultDeduplicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D2D51A664E28211EDFC712 /* SearchResultDeduplicator.swift */; };
 		8B7E8F3F5AD4B20C4E0A51A8 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = DB2FDEEFEB0920017414BCFA /* AppIcon.icon */; };
 		8D174BA1BA5DE450478E1516 /* NovelDocumentParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F07FC85CAEF14C8FB3CD538 /* NovelDocumentParser.swift */; };
 		904A430E2FF8BCA99D31AFAC /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4629720A7F1A7C4BE23518 /* SocialModels.swift */; };
@@ -44,6 +45,7 @@
 		9620E3732F3ED88162176FF0 /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99C2C7B71E8DB6F3DAC8CBB /* Artwork.swift */; };
 		9822C9728A1BA177F6BBB8D3 /* PixivAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DAB4568671B66E1879286B /* PixivAPIClient.swift */; };
 		9D31B99A6333C4F39C1AFAD6 /* AuthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAA2CA94FA45C87C8EC13967 /* AuthModels.swift */; };
+		9F2056BCF91132731EB60D02 /* SearchDeduplicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C3213CA789CDD81A5EC1FC1 /* SearchDeduplicationTests.swift */; };
 		A378CC69D405C2107BABEB6F /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE65D97B5985307E406BDD5A /* DiscoverView.swift */; };
 		A4DF4728BE1D9FE8BA20E5C5 /* UgoiraZipExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FA95C40DF4CE64AE7B6CFD /* UgoiraZipExtractor.swift */; };
 		A9A87691C103BAA42C85B343 /* SpotlightArticleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76BF5A489A13FB895952D43D /* SpotlightArticleView.swift */; };
@@ -99,11 +101,13 @@
 		137E4F18619F35B40616729E /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		13B1E3D071532F064F8465E2 /* CommentsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentsSheet.swift; sourceTree = "<group>"; };
 		18376C15C30DE6A7C602CD38 /* IPadSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSmokeTests.swift; sourceTree = "<group>"; };
+		1C3213CA789CDD81A5EC1FC1 /* SearchDeduplicationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchDeduplicationTests.swift; sourceTree = "<group>"; };
 		1C4629720A7F1A7C4BE23518 /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
 		1F3EDD90ABCC1AF4A76ACBD1 /* LibraryIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryIntegrationTests.swift; sourceTree = "<group>"; };
 		2738E40732122EA2868071ED /* ShizukuTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ShizukuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		29656C8F82C2EE65DF75E9D8 /* LocalRecordsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRecordsStore.swift; sourceTree = "<group>"; };
 		2F7CCB04AB55F8C1A7704E8A /* SampleCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleCatalog.swift; sourceTree = "<group>"; };
+		31D2D51A664E28211EDFC712 /* SearchResultDeduplicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultDeduplicator.swift; sourceTree = "<group>"; };
 		32A2F9EDBD66A6011C0699D6 /* PixivAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivAuthService.swift; sourceTree = "<group>"; };
 		345FDADD014633AAE5AF1B1E /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		39D4EC7261F20C62E14D8505 /* NovelReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelReaderView.swift; sourceTree = "<group>"; };
@@ -162,7 +166,7 @@
 		EC5D7C78C25F0908AB79B42A /* SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSheet.swift; sourceTree = "<group>"; };
 		FAA2CA94FA45C87C8EC13967 /* AuthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModels.swift; sourceTree = "<group>"; };
 		FCF000B6085366DEC967B248 /* PixivSocialDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivSocialDTOs.swift; sourceTree = "<group>"; };
-		"TEMP_C0478C04-0060-47BD-B9CD-C45F4B25FA54" /* Shizuku.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shizuku.xcconfig; sourceTree = "<group>"; };
+		"TEMP_0581C4C5-D10A-41ED-9A15-940164E0251E" /* Shizuku.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shizuku.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -179,6 +183,7 @@
 				8F1BAC899F8716A8DB16F379 /* M6SettingsAndFilterTests.swift */,
 				D33AC471B229F5B37A509847 /* PixivAuthAndAPITests.swift */,
 				DD99B3F9012DB21FE34B431A /* PKCEAndCallbackTests.swift */,
+				1C3213CA789CDD81A5EC1FC1 /* SearchDeduplicationTests.swift */,
 			);
 			path = ShizukuTests;
 			sourceTree = "<group>";
@@ -275,6 +280,7 @@
 				FCF000B6085366DEC967B248 /* PixivSocialDTOs.swift */,
 				2F7CCB04AB55F8C1A7704E8A /* SampleCatalog.swift */,
 				569287F501C6B6BC1E137BC2 /* SearchAndRankingModels.swift */,
+				31D2D51A664E28211EDFC712 /* SearchResultDeduplicator.swift */,
 				9602BFE6E4077418AAF136C6 /* SeriesAndNovelModels.swift */,
 				1C4629720A7F1A7C4BE23518 /* SocialModels.swift */,
 			);
@@ -321,10 +327,10 @@
 			path = Features;
 			sourceTree = "<group>";
 		};
-		"TEMP_5B508C46-D469-440C-B97F-9B1A12D78EC0" /* Shizuku */ = {
+		"TEMP_418441D1-558A-4FB9-8101-0BFCF116C837" /* Shizuku */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_C0478C04-0060-47BD-B9CD-C45F4B25FA54" /* Shizuku.xcconfig */,
+				"TEMP_0581C4C5-D10A-41ED-9A15-940164E0251E" /* Shizuku.xcconfig */,
 			);
 			path = Shizuku;
 			sourceTree = "<group>";
@@ -455,6 +461,7 @@
 				59E087B7FA699213E309E687 /* M6SettingsAndFilterTests.swift in Sources */,
 				BBAED97CA27C205A08679CED /* PKCEAndCallbackTests.swift in Sources */,
 				79C0BEC749DEACFEE39E8380 /* PixivAuthAndAPITests.swift in Sources */,
+				9F2056BCF91132731EB60D02 /* SearchDeduplicationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -505,6 +512,7 @@
 				DD4FE9C0213D0FFBBF4DACF1 /* SampleCatalog.swift in Sources */,
 				FF906E0D9CBF85E19EBEAD8D /* SearchAndRankingModels.swift in Sources */,
 				E32C6A5363909645D8B4B774 /* SearchFilterSheet.swift in Sources */,
+				7BAF3C3834DE270A99D4FA72 /* SearchResultDeduplicator.swift in Sources */,
 				189A64BC0B292642514B2304 /* SearchView.swift in Sources */,
 				D8DB3EAF01E105CE29AD1BFB /* SeriesAndNovelModels.swift in Sources */,
 				21F42BAC575E71376C96BCB6 /* SettingsSheet.swift in Sources */,
@@ -560,7 +568,7 @@
 		};
 		3EEFF2B6F2D8E384969BB671 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_C0478C04-0060-47BD-B9CD-C45F4B25FA54" /* Shizuku.xcconfig */;
+			baseConfigurationReference = "TEMP_0581C4C5-D10A-41ED-9A15-940164E0251E" /* Shizuku.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -597,7 +605,7 @@
 		};
 		5704AE7A6E607474CA3360CB /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_C0478C04-0060-47BD-B9CD-C45F4B25FA54" /* Shizuku.xcconfig */;
+			baseConfigurationReference = "TEMP_0581C4C5-D10A-41ED-9A15-940164E0251E" /* Shizuku.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";

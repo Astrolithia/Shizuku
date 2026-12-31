@@ -342,6 +342,90 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testSearchDeduplicationAndPopularPreviewToggle() {
+        let app = launch()
+
+        // 1. 星空：热门预览展示 103，正文展示 106，按作品 ID 无重复
+        tap(app, "搜索")
+        tap(app, "tag-星空")
+        let previewSection = app.otherElements["popularPreviewSection"]
+        XCTAssertTrue(previewSection.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["work-103"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["work-106"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "work-103").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "work-106").count, 1)
+
+        // 2. 关闭热门预览：预览区隐藏，103 与 106 均在正文展示且无重复
+        tap(app, "openSearchFilterButton")
+        togglePopularPreview(in: app, expectedValue: "0")
+        tap(app, "applySearchFiltersButton")
+
+        let hiddenPredicate = NSPredicate(format: "exists == false")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hiddenPredicate, object: previewSection)], timeout: 5),
+            .completed
+        )
+        XCTAssertTrue(app.buttons["work-103"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["work-106"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "work-103").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "work-106").count, 1)
+
+        // 3. 重新开启热门预览，搜索无有效预览的标签（樱花）：预览区自动隐藏
+        tap(app, "openSearchFilterButton")
+        togglePopularPreview(in: app, expectedValue: "1")
+        tap(app, "applySearchFiltersButton")
+
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.tap()
+        clearSearchField(searchField)
+        searchField.typeText("樱花")
+        XCTAssertTrue(app.buttons["work-104"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["work-111"].waitForExistence(timeout: 5))
+        XCTAssertFalse(previewSection.exists)
+
+        // 4. 搜索完全重叠词（夏の彼方 -> 仅命中 101）：展示预览与提示，不误报无结果
+        searchField.tap()
+        clearSearchField(searchField)
+        searchField.typeText("夏の彼方")
+        XCTAssertTrue(previewSection.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "work-101").count, 1)
+        XCTAssertTrue(app.staticTexts["searchAllInPreviewNotice"].waitForExistence(timeout: 5))
+    }
+
+    private func togglePopularPreview(in app: XCUIApplication, expectedValue: String) {
+        let toggle = app.switches["searchPopularPreviewToggle"].firstMatch
+        for _ in 0..<4 where !toggle.exists || !toggle.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Missing: searchPopularPreviewToggle")
+        let innerSwitch = toggle.switches.firstMatch
+        if innerSwitch.exists {
+            innerSwitch.tap()
+        } else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        let valuePredicate = NSPredicate(format: "value == %@", expectedValue)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: valuePredicate, object: toggle)], timeout: 5),
+            .completed,
+            "Expected searchPopularPreviewToggle value to become \(expectedValue)"
+        )
+    }
+
+    private func clearSearchField(_ searchField: XCUIElement) {
+        if searchField.buttons["Clear text"].exists {
+            searchField.buttons["Clear text"].tap()
+        } else if searchField.buttons["清除文本"].exists {
+            searchField.buttons["清除文本"].tap()
+        } else {
+            let clearBtn = searchField.buttons.firstMatch
+            if clearBtn.exists { clearBtn.tap() }
+        }
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

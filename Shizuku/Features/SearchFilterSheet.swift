@@ -78,6 +78,7 @@ struct SearchFilterSheet: View {
 
                 Section("热门预览") {
                     Toggle("在结果顶部显示热门预览", isOn: $draft.showPopularPreview)
+                        .accessibilityIdentifier("searchPopularPreviewToggle")
                 }
 
                 if !draft.isDefault {

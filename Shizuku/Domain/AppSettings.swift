@@ -206,6 +206,22 @@ final class AppSettings {
         return nil
     }
 
+    var visibilityFilterKey: String {
+        let artistsKey = blockedArtists
+            .map { "\($0.artistID.map(String.init) ?? "-"):\($0.name.lowercased())" }
+            .joined(separator: ",")
+        let tagsKey = blockedTags.map { $0.lowercased() }.joined(separator: ",")
+        let idsKey = blockedArtworkIDs.sorted().map(String.init).joined(separator: ",")
+        return [
+            r18Policy.rawValue,
+            r18GPolicy.rawValue,
+            aiPolicy.rawValue,
+            tagsKey,
+            artistsKey,
+            idsKey
+        ].joined(separator: "|")
+    }
+
     // MARK: - Blocklist Mutations
 
     func addBlockedTag(_ raw: String) {

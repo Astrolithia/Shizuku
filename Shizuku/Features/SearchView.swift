@@ -446,26 +446,32 @@ struct ResultsView: View {
 
 private struct SearchGrid: View {
     @Environment(Library.self) private var library
+    @Environment(AppSettings.self) private var settings
     let term: String
     let options: PixivSearchOptions
 
-    @State private var results: [Artwork] = []
-    @State private var popularPreview: [Artwork] = []
-    @State private var nextURL: URL?
+    private let deduplicator = SearchResultDeduplicator()
+
+    @State private var snapshot = SearchResultDeduplicator.Snapshot.empty
     @State private var isLoading = false
     @State private var isPaging = false
     @State private var errorMessage: String?
+    @State private var pagingErrorMessage: String?
+
+    private var searchTaskID: String {
+        "\(library.isLiveMode)-\(term)-\(options.cacheKey)-\(settings.visibilityFilterKey)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if options.showPopularPreview && !popularPreview.isEmpty {
+            if options.showPopularPreview && snapshot.hasPopularPreview {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label("热门预览", systemImage: "flame.fill")
                             .font(.subheadline.bold())
                             .foregroundStyle(.orange)
                         Spacer()
-                        Text("精选 \(popularPreview.count) 项")
+                        Text("精选 \(snapshot.popularPreview.count) 项")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -473,10 +479,22 @@ private struct SearchGrid: View {
 
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
-                            ForEach(popularPreview.prefix(12)) { work in
+                            ForEach(snapshot.popularPreview) { work in
+                                let blurReason = settings.blurReason(for: work)
                                 NavigationLink(value: work) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         CroppedImage(media: work.media)
+                                            .blur(radius: blurReason == nil ? 0 : 14)
+                                            .overlay {
+                                                if let blurReason {
+                                                    Label(blurReason, systemImage: "eye.slash.fill")
+                                                        .font(.caption2.bold())
+                                                        .foregroundStyle(.white)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 4)
+                                                        .background(.black.opacity(0.65), in: .capsule)
+                                                }
+                                            }
                                             .frame(width: 112, height: 146)
                                             .clipShape(.rect(cornerRadius: 12))
                                         Text(work.title)
@@ -492,20 +510,22 @@ private struct SearchGrid: View {
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("work-\(work.id)")
                             }
                         }
                         .padding(.horizontal, 16)
                     }
                     .scrollIndicators(.hidden)
                 }
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("popularPreviewSection")
             }
 
-            if isLoading && results.isEmpty {
+            if isLoading && !snapshot.hasPopularPreview && snapshot.results.isEmpty {
                 ProgressView("正在搜索 Pixiv…")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 64)
-            } else if let errorMessage, results.isEmpty {
+            } else if let errorMessage, !snapshot.hasPopularPreview && snapshot.results.isEmpty {
                 ContentUnavailableView {
                     Label("搜索失败", systemImage: "wifi.exclamationmark")
                 } description: {
@@ -515,26 +535,83 @@ private struct SearchGrid: View {
                         .buttonStyle(.glass)
                 }
                 .padding(.vertical, 48)
-            } else if results.isEmpty {
+            } else if snapshot.isCompletelyEmpty {
                 ContentUnavailableView.search(text: term)
                     .padding(.vertical, 40)
             } else {
-                ArtworkGrid(
-                    works: results,
-                    isLoadingMore: isPaging,
-                    onLoadMore: library.isLiveMode ? { Task { await loadMore() } } : nil
-                )
+                if !snapshot.results.isEmpty {
+                    ArtworkGrid(
+                        works: snapshot.results,
+                        isLoadingMore: isPaging,
+                        onLoadMore: library.isLiveMode && snapshot.canLoadMore ? { Task { await loadMore() } } : nil
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("searchResultsGrid")
+                } else if snapshot.allResultsInPreview {
+                    Text("全部匹配作品已在热门预览中展示")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .accessibilityIdentifier("searchAllInPreviewNotice")
+                } else if snapshot.canLoadMore {
+                    VStack(spacing: 10) {
+                        if isPaging {
+                            ProgressView("正在加载更多结果…")
+                        } else {
+                            if let pagingErrorMessage {
+                                Text(pagingErrorMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Button(pagingErrorMessage == nil ? "继续加载更多" : "重试加载更多") {
+                                Task { await loadMore() }
+                            }
+                            .buttonStyle(.glass)
+                            .accessibilityIdentifier("searchLoadMoreButton")
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 24)
+                }
+
+                if !snapshot.results.isEmpty, let pagingErrorMessage, snapshot.canLoadMore, !isPaging {
+                    VStack(spacing: 8) {
+                        Text(pagingErrorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("重试加载更多") {
+                            Task { await loadMore() }
+                        }
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("searchPagingRetryButton")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
             }
         }
-        .task(id: "\(library.isLiveMode)-\(term)-\(options.cacheKey)") {
+        .task(id: searchTaskID) {
             await runSearch()
         }
     }
 
+    private func matchesCurrentFilters(_ work: Artwork) -> Bool {
+        options.mediaFilter.matches(work) && settings.decision(for: work) != .hidden
+    }
+
     @MainActor
     private func runSearch() async {
-        isLoading = true
+        let activeTaskID = searchTaskID
+        snapshot = .empty
         errorMessage = nil
+        pagingErrorMessage = nil
+        isLoading = true
+        isPaging = false
         defer { isLoading = false }
 
         do {
@@ -545,29 +622,52 @@ private struct SearchGrid: View {
             }()
 
             let page = try await searchTask
-            results = page.works
-            nextURL = page.nextURL
-            popularPreview = await previewTask
+            let rawPreview = await previewTask
+            guard !Task.isCancelled, activeTaskID == searchTaskID else { return }
+
+            let outcome = try await deduplicator.resolveInitialSnapshot(
+                rawPreview: rawPreview,
+                firstPage: page,
+                showPopularPreview: options.showPopularPreview,
+                matchesFilter: matchesCurrentFilters
+            ) { nextURL in
+                try await library.nextSearchPage(url: nextURL)
+            }
+
+            guard !Task.isCancelled, activeTaskID == searchTaskID else { return }
+            snapshot = outcome.snapshot
+            pagingErrorMessage = outcome.pagingErrorMessage
         } catch is CancellationError {
             return
         } catch {
+            guard activeTaskID == searchTaskID else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     @MainActor
     private func loadMore() async {
-        guard let nextURL, !isPaging, !isLoading else { return }
+        guard snapshot.canLoadMore, !isPaging, !isLoading else { return }
+        let activeTaskID = searchTaskID
+        let baseSnapshot = snapshot
         isPaging = true
+        pagingErrorMessage = nil
         defer { isPaging = false }
+
         do {
-            let page = try await library.nextSearchPage(url: nextURL)
-            var seen = Set(results.map(\.id))
-            let filtered = page.works.filter { options.mediaFilter.matches($0) && seen.insert($0.id).inserted }
-            results.append(contentsOf: filtered)
-            self.nextURL = page.nextURL
-        } catch {
+            let (updated, _) = try await deduplicator.loadNextNonEmptyPage(
+                from: baseSnapshot,
+                matchesFilter: matchesCurrentFilters
+            ) { nextURL in
+                try await library.nextSearchPage(url: nextURL)
+            }
+            guard !Task.isCancelled, activeTaskID == searchTaskID else { return }
+            snapshot = updated
+        } catch is CancellationError {
             return
+        } catch {
+            guard activeTaskID == searchTaskID else { return }
+            pagingErrorMessage = error.localizedDescription
         }
     }
 }
