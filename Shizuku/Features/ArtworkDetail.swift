@@ -1,40 +1,68 @@
 import SwiftUI
+import UIKit
 
 struct ArtworkDetail: View {
     @Environment(Library.self) private var library
+    @Environment(\.pixivImageLoader) private var loader
+
     let work: Artwork
-    @State private var expanded = false
+
+    @State private var currentPage = 0
+    @State private var viewerPresentation: ViewerRequest?
     @State private var related: [Artwork] = []
     @State private var loadingRelated = false
+    @State private var expandCaption = false
+    @State private var isSaving = false
+    @State private var toastMessage: String?
+    @State private var saveError: String?
+
+    private struct ViewerRequest: Identifiable {
+        let id = UUID()
+        let page: Int
+    }
+
+    private var pages: [ArtworkMedia] {
+        work.allPages
+    }
+
+    private var parsedCaption: AttributedString? {
+        PixivHTMLParser.attributedCaption(from: work.caption)
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: -26) {
-                Button { expanded = true } label: {
-                    FullArtworkImage(media: work.media)
-                }
-                .buttonStyle(.plain).accessibilityLabel("全屏查看作品")
+                heroMediaSection
+
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(work.title).font(.title.bold())
-                            Text(metadataText).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        BookmarkButton(work: work)
-                    }
+                    headerSection
+                    badgesSection
                     ArtistRow(work: work)
+
+                    if let parsedCaption {
+                        captionSection(parsedCaption)
+                    }
+
+                    if pages.count > 1 && !work.isUgoira {
+                        pagesPreviewStrip
+                    }
+
                     Divider()
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 22) {
-                            ForEach(work.tags, id: \.self) { tag in
-                                NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
-                            }
-                        }.frame(minHeight: 44)
-                    }.scrollIndicators(.hidden)
+
+                    if !work.tags.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 22) {
+                                ForEach(work.tags, id: \.self) { tag in
+                                    NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
+                                }
+                            }.frame(minHeight: 44)
+                        }.scrollIndicators(.hidden)
+                    }
+
                     Text("相关作品").font(.title3.bold())
                 }
-                .padding(20).background(.regularMaterial, in: .rect(cornerRadius: 26))
+                .padding(20)
+                .background(.regularMaterial, in: .rect(cornerRadius: 26))
                 .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
             }
 
@@ -45,7 +73,20 @@ struct ArtworkDetail: View {
                 ArtworkGrid(works: related)
             }
         }
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.78), in: .capsule)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .task(id: "\(library.isLiveMode)-\(work.id)") {
+            currentPage = 0
             loadingRelated = true
             related = await library.relatedWorks(for: work)
             loadingRelated = false
@@ -55,28 +96,305 @@ struct ArtworkDetail: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            Button("全屏", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                saveToolbarButton
+                ShareLink(item: work.pixivWebURL) {
+                    Label("分享", systemImage: "square.and.arrow.up")
+                }
+                if !work.isUgoira {
+                    Button("全屏", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        viewerPresentation = ViewerRequest(page: currentPage)
+                    }
+                    .accessibilityIdentifier("detailFullscreenButton")
+                }
+            }
         }
-        .fullScreenCover(isPresented: $expanded) {
-            ZStack(alignment: .topTrailing) {
-                Color.black.ignoresSafeArea()
-                FullArtworkImage(media: work.media)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Button("关闭", systemImage: "xmark") { expanded = false }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
-                    .controlSize(.large).padding()
-            }.preferredColorScheme(.dark)
+        .fullScreenCover(item: $viewerPresentation) { request in
+            ArtworkViewerView(work: work, initialPage: request.page)
+        }
+        .alert(
+            "保存失败",
+            isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )
+        ) {
+            Button("好", role: .cancel) { saveError = nil }
+        } message: {
+            Text(saveError ?? "")
         }
     }
 
-    private var metadataText: String {
+    @ViewBuilder
+    private var heroMediaSection: some View {
+        if work.isUgoira {
+            UgoiraPlayerView(work: work) { frameImage in
+                Task { await saveFrame(frameImage) }
+            }
+        } else {
+            let safeIndex = min(currentPage, max(pages.count - 1, 0))
+            ZStack(alignment: .bottomTrailing) {
+                Button {
+                    viewerPresentation = ViewerRequest(page: safeIndex)
+                } label: {
+                    FullArtworkImage(media: pages[safeIndex])
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("全屏查看作品")
+                .accessibilityIdentifier("detailHeroImage")
+
+                if pages.count > 1 {
+                    Text("\(safeIndex + 1) / \(pages.count)")
+                        .font(.caption.bold()).monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.6), in: .capsule)
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 38)
+                        .accessibilityIdentifier("detailPageIndicator")
+                }
+            }
+        }
+    }
+
+    private var headerSection: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(work.title).font(.title.bold())
+                HStack(spacing: 6) {
+                    Text(primaryMetadataText)
+                    Button {
+                        UIPasteboard.general.string = String(work.id)
+                        showToast("已复制作品 ID：\(work.id)")
+                    } label: {
+                        Label("ID \(work.id)", systemImage: "doc.on.doc")
+                            .labelStyle(.titleOnly)
+                            .underline()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("复制作品 ID \(work.id)")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            BookmarkButton(work: work)
+        }
+    }
+
+    @ViewBuilder
+    private var badgesSection: some View {
+        let items = metadataBadges
+        if !items.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(items, id: \.label) { item in
+                        Label(item.label, systemImage: item.symbol)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(item.tint)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(item.tint.opacity(0.12), in: .capsule)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func captionSection(_ caption: AttributedString) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(caption)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(expandCaption ? nil : 4)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("detailCaption")
+
+            if String(caption.characters).count > 90 || String(caption.characters).contains("\n") {
+                Button(expandCaption ? "收起简介" : "展开全部简介") {
+                    withAnimation(.snappy) { expandCaption.toggle() }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+            }
+        }
+    }
+
+    private var pagesPreviewStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("共 \(pages.count) 页").font(.subheadline.bold())
+                Spacer()
+                Button("全屏翻页查看") {
+                    viewerPresentation = ViewerRequest(page: currentPage)
+                }
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("openMultiPageViewer")
+            }
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(pages.enumerated()), id: \.offset) { index, media in
+                        Button {
+                            withAnimation(.snappy) { currentPage = index }
+                        } label: {
+                            ZStack(alignment: .bottomTrailing) {
+                                CroppedImage(media: media)
+                                    .frame(width: 62, height: 82)
+                                    .clipShape(.rect(cornerRadius: 10))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .stroke(index == currentPage ? Color.primary : Color.clear, lineWidth: 2)
+                                    }
+                                Text("\(index + 1)")
+                                    .font(.caption2.bold()).monospacedDigit()
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(.black.opacity(0.6), in: .capsule)
+                                    .padding(4)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("第 \(index + 1) 页")
+                        .accessibilityAddTraits(index == currentPage ? .isSelected : [])
+                        .accessibilityIdentifier("detailPageThumb-\(index)")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private var saveToolbarButton: some View {
+        if pages.count > 1 && !work.isUgoira {
+            Menu {
+                Button("保存当前页（第 \(currentPage + 1) 页）", systemImage: "square.and.arrow.down") {
+                    Task { await saveCurrentPage() }
+                }
+                Button("保存全部 \(pages.count) 张原图", systemImage: "square.and.arrow.down.on.square") {
+                    Task { await saveAllPages() }
+                }
+            } label: {
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Label("保存原图", systemImage: "square.and.arrow.down")
+                }
+            }
+            .disabled(isSaving)
+            .accessibilityIdentifier("detailSaveButton")
+        } else {
+            Button {
+                Task { await saveCurrentPage() }
+            } label: {
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Label("保存原图", systemImage: "square.and.arrow.down")
+                }
+            }
+            .disabled(isSaving)
+            .accessibilityIdentifier("detailSaveButton")
+        }
+    }
+
+    private var primaryMetadataText: String {
         var parts: [String] = []
         if !work.date.isEmpty { parts.append(work.date) }
-        parts.append(library.isLiveMode ? "ID \(work.id)" : "示例 ID \(work.id)")
-        if work.totalBookmarks > 0 {
-            parts.append("\(work.totalBookmarks) 收藏")
-        }
+        if !library.isLiveMode { parts.append("离线示例") }
         return parts.joined(separator: "  ·  ")
+    }
+
+    private struct BadgeItem {
+        let label: String
+        let symbol: String
+        let tint: Color
+    }
+
+    private var metadataBadges: [BadgeItem] {
+        var items: [BadgeItem] = []
+        if work.isUgoira {
+            items.append(BadgeItem(label: "动图", symbol: "play.circle.fill", tint: .blue))
+        }
+        if work.xRestrict == 1 {
+            items.append(BadgeItem(label: "R-18", symbol: "exclamationmark.shield.fill", tint: .red))
+        } else if work.xRestrict == 2 {
+            items.append(BadgeItem(label: "R-18G", symbol: "exclamationmark.shield.fill", tint: .red))
+        }
+        if work.isAIGenerated {
+            items.append(BadgeItem(label: "AI 生成", symbol: "sparkles", tint: .purple))
+        }
+        if work.width > 0 && work.height > 0 {
+            items.append(BadgeItem(label: "\(work.width) × \(work.height)", symbol: "aspectratio", tint: .secondary))
+        }
+        if work.totalViews > 0 {
+            items.append(BadgeItem(label: "\(work.totalViews) 浏览", symbol: "eye", tint: .secondary))
+        }
+        if work.totalBookmarks > 0 {
+            items.append(BadgeItem(label: "\(work.totalBookmarks) 收藏", symbol: "heart", tint: .pink))
+        }
+        if let series = work.series {
+            items.append(BadgeItem(label: "系列：\(series.title)", symbol: "books.vertical", tint: .indigo))
+        }
+        return items
+    }
+
+    @MainActor
+    private func saveCurrentPage() async {
+        let safeIndex = min(currentPage, max(pages.count - 1, 0))
+        guard pages.indices.contains(safeIndex), !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await PhotoSaveService.save(media: pages[safeIndex], using: loader)
+            showToast("已保存原图到相册")
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func saveAllPages() async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let count = try await PhotoSaveService.saveAll(pages: pages, using: loader)
+            showToast("已保存全部 \(count) 张原图到相册")
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func saveFrame(_ image: CGImage) async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await PhotoSaveService.save(cgImage: image)
+            showToast("已保存当前动图帧到相册")
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func showToast(_ text: String) {
+        withAnimation(.easeInOut) { toastMessage = text }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.easeInOut) {
+                if toastMessage == text { toastMessage = nil }
+            }
+        }
     }
 }
 

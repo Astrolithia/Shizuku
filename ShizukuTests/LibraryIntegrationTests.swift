@@ -92,6 +92,12 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
     func related(to illustID: Int) async throws -> FeedPage { .empty }
     func search(query: String) async throws -> FeedPage { .empty }
     func trendingTags() async throws -> [TrendingTopic] { [] }
+    func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata {
+        UgoiraMetadata(
+            zipURL: URL(string: "https://i.pximg.net/img-zip-ugoira/\(illustID).zip")!,
+            frames: [UgoiraFrame(file: "000000.jpg", delayMs: 60)]
+        )
+    }
 
     func nextPage(url: URL) async throws -> FeedPage {
         FeedPage(

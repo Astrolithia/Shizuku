@@ -8,6 +8,7 @@ protocol PixivServiceProtocol: Sendable {
     func related(to illustID: Int) async throws -> FeedPage
     func search(query: String) async throws -> FeedPage
     func trendingTags() async throws -> [TrendingTopic]
+    func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata
     func nextPage(url: URL) async throws -> FeedPage
     func setBookmark(illustID: Int, bookmarked: Bool) async throws
     func setFollow(userID: Int, followed: Bool) async throws
@@ -126,6 +127,17 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
             query: [("filter", "for_ios")]
         )
         return response.trendTags.compactMap { $0.toTrendingTopic() }
+    }
+
+    func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata {
+        let response: PixivUgoiraMetadataResponseDTO = try await get(
+            "/v1/ugoira/metadata",
+            query: [("illust_id", String(illustID))]
+        )
+        guard let metadata = response.ugoiraMetadata.toDomain() else {
+            throw PixivAPIError.decoding("缺少动图帧或压缩包地址")
+        }
+        return metadata
     }
 
     func nextPage(url: URL) async throws -> FeedPage {

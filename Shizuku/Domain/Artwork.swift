@@ -19,44 +19,94 @@ enum ArtworkMedia: Hashable, Sendable {
     }
 }
 
+struct ArtworkSeries: Identifiable, Hashable, Sendable {
+    let id: Int
+    let title: String
+}
+
+struct UgoiraFrame: Hashable, Sendable {
+    let file: String
+    let delayMs: Int
+}
+
+struct UgoiraMetadata: Hashable, Sendable {
+    let zipURL: URL
+    let frames: [UgoiraFrame]
+}
+
 struct Artwork: Identifiable, Hashable, Sendable {
     let id: Int
     let media: ArtworkMedia
+    let pages: [ArtworkMedia]
     let avatar: ArtworkMedia?
     let title: String
+    let type: String
+    let caption: String
     let artist: String
     let artistID: Int?
     let date: String
     let tags: [String]
     let pageCount: Int
+    let width: Int
+    let height: Int
+    let totalViews: Int
     let totalBookmarks: Int
+    let xRestrict: Int
+    let aiType: Int
+    let series: ArtworkSeries?
     let initialBookmarked: Bool
     let initialFollowed: Bool
+
+    var isUgoira: Bool { type == "ugoira" }
+    var isAIGenerated: Bool { aiType == 2 }
+    var pixivWebURL: URL { URL(string: "https://www.pixiv.net/artworks/\(id)")! }
+
+    var allPages: [ArtworkMedia] {
+        pages.isEmpty ? [media] : pages
+    }
 
     init(
         id: Int,
         media: ArtworkMedia,
+        pages: [ArtworkMedia] = [],
         avatar: ArtworkMedia? = nil,
         title: String,
+        type: String = "illust",
+        caption: String = "",
         artist: String,
         artistID: Int? = nil,
         date: String,
         tags: [String],
         pageCount: Int = 1,
+        width: Int = 0,
+        height: Int = 0,
+        totalViews: Int = 0,
         totalBookmarks: Int = 0,
+        xRestrict: Int = 0,
+        aiType: Int = 0,
+        series: ArtworkSeries? = nil,
         initialBookmarked: Bool = false,
         initialFollowed: Bool = false
     ) {
         self.id = id
         self.media = media
+        self.pages = pages.isEmpty ? [media] : pages
         self.avatar = avatar
         self.title = title
+        self.type = type
+        self.caption = caption
         self.artist = artist
         self.artistID = artistID
         self.date = date
         self.tags = tags
-        self.pageCount = pageCount
+        self.pageCount = max(pageCount, self.pages.count)
+        self.width = width
+        self.height = height
+        self.totalViews = totalViews
         self.totalBookmarks = totalBookmarks
+        self.xRestrict = xRestrict
+        self.aiType = aiType
+        self.series = series
         self.initialBookmarked = initialBookmarked
         self.initialFollowed = initialFollowed
     }
@@ -64,20 +114,34 @@ struct Artwork: Identifiable, Hashable, Sendable {
     init(
         id: Int,
         image: String,
+        extraImages: [String] = [],
         title: String,
+        caption: String = "",
         artist: String,
         date: String,
-        tags: [String]
+        tags: [String],
+        width: Int = 1200,
+        height: Int = 1600,
+        totalViews: Int = 0,
+        totalBookmarks: Int = 0
     ) {
+        let all = ([image] + extraImages).map(ArtworkMedia.asset)
         self.init(
             id: id,
             media: .asset(image),
+            pages: all,
             avatar: .asset(image),
             title: title,
+            caption: caption,
             artist: artist,
             artistID: nil,
             date: date,
-            tags: tags
+            tags: tags,
+            pageCount: all.count,
+            width: width,
+            height: height,
+            totalViews: totalViews,
+            totalBookmarks: totalBookmarks
         )
     }
 

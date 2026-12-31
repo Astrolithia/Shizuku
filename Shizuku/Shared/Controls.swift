@@ -94,7 +94,9 @@ struct CroppedImage: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
+            .contentShape(.rect)
         }
+        .contentShape(.rect)
     }
 
     @MainActor
@@ -104,6 +106,7 @@ struct CroppedImage: View {
             loadedImage = cached
             return
         }
+        loadedImage = nil
         do {
             loadedImage = try await loader.image(for: url)
         } catch is CancellationError {
@@ -160,8 +163,11 @@ struct FullArtworkImage: View {
         failed = false
         if let cachedFull = await loader.cachedImage(for: full) {
             fullImage = cachedFull
+            previewImage = cachedFull
             return
         }
+        fullImage = nil
+        previewImage = nil
         if let cachedPreview = await loader.cachedImage(for: preview) {
             previewImage = cachedPreview
         } else if preview != full {

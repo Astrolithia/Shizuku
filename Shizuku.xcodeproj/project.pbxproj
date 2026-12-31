@@ -11,6 +11,8 @@
 		12A2121741423CA7C54756A6 /* LibraryIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3EDD90ABCC1AF4A76ACBD1 /* LibraryIntegrationTests.swift */; };
 		189A64BC0B292642514B2304 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493C8DFF8B7FD25433B89516 /* SearchView.swift */; };
 		2CC0764174ABEAA9099E30E1 /* ArtworkGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC0DFF2030D3B92F348D6F2 /* ArtworkGrid.swift */; };
+		2FEE07956076BB805962FDCB /* ArtworkViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D990C2E63E671991F12CDA7 /* ArtworkViewerView.swift */; };
+		33C44821096E82865B6A45BF /* PhotoSaveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 958D652CB5ED323CE272E36D /* PhotoSaveService.swift */; };
 		34848D787A564F6B1B8AFA58 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137E4F18619F35B40616729E /* Library.swift */; };
 		34D73008392C2B0D5367DF76 /* PixivImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 947AF01A89548CE6FDA459FF /* PixivImageLoader.swift */; };
 		58C9DE3E9B46F6133F16FBC8 /* RankingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2CD9FA9081A20EA30324E89 /* RankingView.swift */; };
@@ -28,11 +30,15 @@
 		9822C9728A1BA177F6BBB8D3 /* PixivAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DAB4568671B66E1879286B /* PixivAPIClient.swift */; };
 		9D31B99A6333C4F39C1AFAD6 /* AuthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAA2CA94FA45C87C8EC13967 /* AuthModels.swift */; };
 		A378CC69D405C2107BABEB6F /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE65D97B5985307E406BDD5A /* DiscoverView.swift */; };
+		A4DF4728BE1D9FE8BA20E5C5 /* UgoiraZipExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FA95C40DF4CE64AE7B6CFD /* UgoiraZipExtractor.swift */; };
 		AB58267E61EF4F0BAD2F8C29 /* Scenes.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0FD9E5BE0B614CCCA18D0EDD /* Scenes.xcassets */; };
+		B541299DC3C77042A2DFFEE7 /* UgoiraPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9B7D64DAF1F6CE3BC43CEB /* UgoiraPlayerView.swift */; };
 		B5501C795539F85D1B18DD24 /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7169EE3BD09E36A90FBDFCC /* CollectionView.swift */; };
 		BBAED97CA27C205A08679CED /* PKCEAndCallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD99B3F9012DB21FE34B431A /* PKCEAndCallbackTests.swift */; };
+		D1CD1976B028C800C9DF726B /* M1MediaAndParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04E5E450C55B7B7B0C64EF2B /* M1MediaAndParserTests.swift */; };
 		D60C78D088C0B5865B8489F4 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 662A4881D4B70A8CD1CDC27F /* SmokeTests.swift */; };
 		DD4FE9C0213D0FFBBF4DACF1 /* SampleCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7CCB04AB55F8C1A7704E8A /* SampleCatalog.swift */; };
+		DF183FD86666865BFC2060C0 /* PixivHTMLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB14215D9D19AADC603FF2FE /* PixivHTMLParser.swift */; };
 		E73F6CFE991A32C7E3C46DC6 /* PixivDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F3696B7F55E653C90A5542 /* PixivDTOs.swift */; };
 		F31DAD52B13F4E369460EFDB /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63C9924CFD1457A5CFA355DA /* Controls.swift */; };
 /* End PBXBuildFile section */
@@ -55,6 +61,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		04E5E450C55B7B7B0C64EF2B /* M1MediaAndParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M1MediaAndParserTests.swift; sourceTree = "<group>"; };
 		0FD9E5BE0B614CCCA18D0EDD /* Scenes.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Scenes.xcassets; sourceTree = "<group>"; };
 		137E4F18619F35B40616729E /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		1F3EDD90ABCC1AF4A76ACBD1 /* LibraryIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryIntegrationTests.swift; sourceTree = "<group>"; };
@@ -66,14 +73,19 @@
 		662A4881D4B70A8CD1CDC27F /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		781FD9B0D17EB8FBC7AFADFA /* AuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSession.swift; sourceTree = "<group>"; };
 		8C97697B210600211CED5773 /* AccountSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSheet.swift; sourceTree = "<group>"; };
+		8D990C2E63E671991F12CDA7 /* ArtworkViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkViewerView.swift; sourceTree = "<group>"; };
 		93E213992D4C8BBD578B3C02 /* PKCE.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKCE.swift; sourceTree = "<group>"; };
 		947AF01A89548CE6FDA459FF /* PixivImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivImageLoader.swift; sourceTree = "<group>"; };
+		958D652CB5ED323CE272E36D /* PhotoSaveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSaveService.swift; sourceTree = "<group>"; };
 		9FE694FD34B32CD03FA0A071 /* ArtworkDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkDetail.swift; sourceTree = "<group>"; };
 		A38B14AD2D37733F7A234C5D /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A5FA95C40DF4CE64AE7B6CFD /* UgoiraZipExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UgoiraZipExtractor.swift; sourceTree = "<group>"; };
+		AB14215D9D19AADC603FF2FE /* PixivHTMLParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivHTMLParser.swift; sourceTree = "<group>"; };
 		AC1B4BDBFCB521CA3428CD19 /* Shizuku.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Shizuku.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3A869F2DDC1B5669A951AD2 /* ShizukuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShizukuApp.swift; sourceTree = "<group>"; };
 		B7DAB4568671B66E1879286B /* PixivAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivAPIClient.swift; sourceTree = "<group>"; };
 		BE65D97B5985307E406BDD5A /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		BF9B7D64DAF1F6CE3BC43CEB /* UgoiraPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UgoiraPlayerView.swift; sourceTree = "<group>"; };
 		C17174DA45C582F9F23098B4 /* PixivConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivConfiguration.swift; sourceTree = "<group>"; };
 		C9F3696B7F55E653C90A5542 /* PixivDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivDTOs.swift; sourceTree = "<group>"; };
 		CFC0DFF2030D3B92F348D6F2 /* ArtworkGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkGrid.swift; sourceTree = "<group>"; };
@@ -86,7 +98,7 @@
 		E7169EE3BD09E36A90FBDFCC /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
 		E9431CD218D1B715AA6911C9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		FAA2CA94FA45C87C8EC13967 /* AuthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModels.swift; sourceTree = "<group>"; };
-		"TEMP_A96C81BF-1365-40CA-BEA5-0ADAE481687F" /* Shizuku.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shizuku.xcconfig; sourceTree = "<group>"; };
+		"TEMP_CA379174-8A0C-4FCF-B5F3-49D13D49E483" /* Shizuku.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shizuku.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -94,6 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				1F3EDD90ABCC1AF4A76ACBD1 /* LibraryIntegrationTests.swift */,
+				04E5E450C55B7B7B0C64EF2B /* M1MediaAndParserTests.swift */,
 				D33AC471B229F5B37A509847 /* PixivAuthAndAPITests.swift */,
 				DD99B3F9012DB21FE34B431A /* PKCEAndCallbackTests.swift */,
 			);
@@ -136,11 +149,14 @@
 			children = (
 				781FD9B0D17EB8FBC7AFADFA /* AuthSession.swift */,
 				A38B14AD2D37733F7A234C5D /* KeychainStore.swift */,
+				958D652CB5ED323CE272E36D /* PhotoSaveService.swift */,
 				B7DAB4568671B66E1879286B /* PixivAPIClient.swift */,
 				32A2F9EDBD66A6011C0699D6 /* PixivAuthService.swift */,
 				C17174DA45C582F9F23098B4 /* PixivConfiguration.swift */,
+				AB14215D9D19AADC603FF2FE /* PixivHTMLParser.swift */,
 				947AF01A89548CE6FDA459FF /* PixivImageLoader.swift */,
 				93E213992D4C8BBD578B3C02 /* PKCE.swift */,
+				A5FA95C40DF4CE64AE7B6CFD /* UgoiraZipExtractor.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -199,18 +215,20 @@
 			children = (
 				8C97697B210600211CED5773 /* AccountSheet.swift */,
 				9FE694FD34B32CD03FA0A071 /* ArtworkDetail.swift */,
+				8D990C2E63E671991F12CDA7 /* ArtworkViewerView.swift */,
 				E7169EE3BD09E36A90FBDFCC /* CollectionView.swift */,
 				BE65D97B5985307E406BDD5A /* DiscoverView.swift */,
 				E2CD9FA9081A20EA30324E89 /* RankingView.swift */,
 				493C8DFF8B7FD25433B89516 /* SearchView.swift */,
+				BF9B7D64DAF1F6CE3BC43CEB /* UgoiraPlayerView.swift */,
 			);
 			path = Features;
 			sourceTree = "<group>";
 		};
-		"TEMP_CD27CCF0-BB88-4946-A166-A8749FF233B2" /* Shizuku */ = {
+		"TEMP_A205C309-D603-44F6-BC69-09CDBC4875F5" /* Shizuku */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_A96C81BF-1365-40CA-BEA5-0ADAE481687F" /* Shizuku.xcconfig */,
+				"TEMP_CA379174-8A0C-4FCF-B5F3-49D13D49E483" /* Shizuku.xcconfig */,
 			);
 			path = Shizuku;
 			sourceTree = "<group>";
@@ -332,6 +350,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				12A2121741423CA7C54756A6 /* LibraryIntegrationTests.swift in Sources */,
+				D1CD1976B028C800C9DF726B /* M1MediaAndParserTests.swift in Sources */,
 				BBAED97CA27C205A08679CED /* PKCEAndCallbackTests.swift in Sources */,
 				79C0BEC749DEACFEE39E8380 /* PixivAuthAndAPITests.swift in Sources */,
 			);
@@ -345,6 +364,7 @@
 				9620E3732F3ED88162176FF0 /* Artwork.swift in Sources */,
 				652A51DDFD62105117D73787 /* ArtworkDetail.swift in Sources */,
 				2CC0764174ABEAA9099E30E1 /* ArtworkGrid.swift in Sources */,
+				2FEE07956076BB805962FDCB /* ArtworkViewerView.swift in Sources */,
 				9D31B99A6333C4F39C1AFAD6 /* AuthModels.swift in Sources */,
 				657ED993D1B354F76D0DD03D /* AuthSession.swift in Sources */,
 				B5501C795539F85D1B18DD24 /* CollectionView.swift in Sources */,
@@ -353,16 +373,20 @@
 				623ECE7C69F0B107C0EE08B6 /* KeychainStore.swift in Sources */,
 				34848D787A564F6B1B8AFA58 /* Library.swift in Sources */,
 				63236CD39E35F27C8584CD7D /* PKCE.swift in Sources */,
+				33C44821096E82865B6A45BF /* PhotoSaveService.swift in Sources */,
 				9822C9728A1BA177F6BBB8D3 /* PixivAPIClient.swift in Sources */,
 				0724AD4925B8E168210028EB /* PixivAuthService.swift in Sources */,
 				94F51CA051A49510857BEFFE /* PixivConfiguration.swift in Sources */,
 				E73F6CFE991A32C7E3C46DC6 /* PixivDTOs.swift in Sources */,
+				DF183FD86666865BFC2060C0 /* PixivHTMLParser.swift in Sources */,
 				34D73008392C2B0D5367DF76 /* PixivImageLoader.swift in Sources */,
 				58C9DE3E9B46F6133F16FBC8 /* RankingView.swift in Sources */,
 				5F867D52D119C083E9BF313E /* RootView.swift in Sources */,
 				DD4FE9C0213D0FFBBF4DACF1 /* SampleCatalog.swift in Sources */,
 				189A64BC0B292642514B2304 /* SearchView.swift in Sources */,
 				6EBDF63396737ADF32E2693B /* ShizukuApp.swift in Sources */,
+				B541299DC3C77042A2DFFEE7 /* UgoiraPlayerView.swift in Sources */,
+				A4DF4728BE1D9FE8BA20E5C5 /* UgoiraZipExtractor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -408,10 +432,11 @@
 		};
 		3EEFF2B6F2D8E384969BB671 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_A96C81BF-1365-40CA-BEA5-0ADAE481687F" /* Shizuku.xcconfig */;
+			baseConfigurationReference = "TEMP_CA379174-8A0C-4FCF-B5F3-49D13D49E483" /* Shizuku.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存 Pixiv 原图到系统相册";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
@@ -443,10 +468,11 @@
 		};
 		5704AE7A6E607474CA3360CB /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_A96C81BF-1365-40CA-BEA5-0ADAE481687F" /* Shizuku.xcconfig */;
+			baseConfigurationReference = "TEMP_CA379174-8A0C-4FCF-B5F3-49D13D49E483" /* Shizuku.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存 Pixiv 原图到系统相册";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;

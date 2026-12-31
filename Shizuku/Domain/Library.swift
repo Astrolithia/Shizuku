@@ -385,6 +385,13 @@ final class Library {
         }
     }
 
+    func ugoiraMetadata(for illustID: Int) async throws -> UgoiraMetadata {
+        guard isLiveMode else {
+            throw PixivAPIError.authenticationRequired
+        }
+        return try await api.ugoiraMetadata(illustID: illustID)
+    }
+
     // MARK: - Private Helpers
 
     private func ingestStatuses(from works: [Artwork]) {

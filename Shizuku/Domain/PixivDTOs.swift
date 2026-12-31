@@ -30,13 +30,21 @@ struct PixivIllustrationFeedDTO: Decodable, Sendable {
 struct PixivIllustrationDTO: Decodable, Sendable {
     let id: Int
     let title: String
+    let type: String
+    let caption: String
     let imageURLs: PixivImageURLsDTO
     let user: PixivUserDTO
     let tags: [PixivTagDTO]
     let createDate: String
     let pageCount: Int
+    let width: Int
+    let height: Int
+    let xRestrict: Int
+    let aiType: Int
+    let series: PixivSeriesDTO?
     let metaSinglePage: PixivMetaSinglePageDTO?
     let metaPages: [PixivMetaPageDTO]
+    let totalViews: Int
     let totalBookmarks: Int
     let isBookmarked: Bool
     let isMuted: Bool
@@ -44,13 +52,21 @@ struct PixivIllustrationDTO: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id
         case title
+        case type
+        case caption
         case imageURLs = "image_urls"
         case user
         case tags
         case createDate = "create_date"
         case pageCount = "page_count"
+        case width
+        case height
+        case xRestrict = "x_restrict"
+        case aiType = "illust_ai_type"
+        case series
         case metaSinglePage = "meta_single_page"
         case metaPages = "meta_pages"
+        case totalViews = "total_view"
         case totalBookmarks = "total_bookmarks"
         case isBookmarked = "is_bookmarked"
         case isMuted = "is_muted"
@@ -60,13 +76,21 @@ struct PixivIllustrationDTO: Decodable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? "未命名作品"
+        type = try container.decodeIfPresent(String.self, forKey: .type) ?? "illust"
+        caption = try container.decodeIfPresent(String.self, forKey: .caption) ?? ""
         imageURLs = try container.decodeIfPresent(PixivImageURLsDTO.self, forKey: .imageURLs) ?? .empty
         user = try container.decode(PixivUserDTO.self, forKey: .user)
         tags = try container.decodeIfPresent([PixivTagDTO].self, forKey: .tags) ?? []
         createDate = try container.decodeIfPresent(String.self, forKey: .createDate) ?? ""
         pageCount = try container.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1
+        width = try container.decodeIfPresent(Int.self, forKey: .width) ?? 0
+        height = try container.decodeIfPresent(Int.self, forKey: .height) ?? 0
+        xRestrict = try container.decodeIfPresent(Int.self, forKey: .xRestrict) ?? 0
+        aiType = try container.decodeIfPresent(Int.self, forKey: .aiType) ?? 0
+        series = try container.decodeIfPresent(PixivSeriesDTO.self, forKey: .series)
         metaSinglePage = try container.decodeIfPresent(PixivMetaSinglePageDTO.self, forKey: .metaSinglePage)
         metaPages = try container.decodeIfPresent([PixivMetaPageDTO].self, forKey: .metaPages) ?? []
+        totalViews = try container.decodeIfPresent(Int.self, forKey: .totalViews) ?? 0
         totalBookmarks = try container.decodeIfPresent(Int.self, forKey: .totalBookmarks) ?? 0
         isBookmarked = try container.decodeIfPresent(Bool.self, forKey: .isBookmarked) ?? false
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
@@ -77,26 +101,91 @@ struct PixivIllustrationDTO: Decodable, Sendable {
         guard let preview = imageURLs.large ?? imageURLs.medium ?? imageURLs.squareMedium else {
             return nil
         }
-        let full = metaSinglePage?.originalImageURL
-            ?? metaPages.first?.imageURLs.original
-            ?? imageURLs.large
-            ?? preview
+
+        let pages: [ArtworkMedia]
+        if !metaPages.isEmpty {
+            pages = metaPages.compactMap { page in
+                guard let pagePreview = page.imageURLs.large ?? page.imageURLs.medium ?? page.imageURLs.squareMedium else {
+                    return nil
+                }
+                let pageFull = page.imageURLs.original ?? page.imageURLs.large ?? pagePreview
+                return .remote(preview: pagePreview, full: pageFull)
+            }
+        } else {
+            let full = metaSinglePage?.originalImageURL ?? imageURLs.large ?? preview
+            pages = [.remote(preview: preview, full: full)]
+        }
+
+        let primaryMedia = pages.first ?? .remote(preview: preview, full: metaSinglePage?.originalImageURL ?? preview)
         let avatarMedia: ArtworkMedia? = user.profileImageURLs.medium.map { .remote(preview: $0, full: $0) }
+        let mappedSeries: ArtworkSeries? = series.flatMap { dto in
+            guard let title = dto.title, !title.isEmpty else { return nil }
+            return ArtworkSeries(id: dto.id, title: title)
+        }
+
         return Artwork(
             id: id,
-            media: .remote(preview: preview, full: full),
+            media: primaryMedia,
+            pages: pages,
             avatar: avatarMedia,
             title: title,
+            type: type,
+            caption: caption,
             artist: user.name,
             artistID: user.id,
             date: PixivDateFormatting.displayDate(from: createDate),
             tags: tags.map(\.displayName),
-            pageCount: max(pageCount, 1),
+            pageCount: max(pageCount, pages.count),
+            width: width,
+            height: height,
+            totalViews: totalViews,
             totalBookmarks: totalBookmarks,
+            xRestrict: xRestrict,
+            aiType: aiType,
+            series: mappedSeries,
             initialBookmarked: isBookmarked,
             initialFollowed: user.isFollowed ?? false
         )
     }
+}
+
+struct PixivSeriesDTO: Decodable, Sendable {
+    let id: Int
+    let title: String?
+}
+
+struct PixivUgoiraMetadataResponseDTO: Decodable, Sendable {
+    let ugoiraMetadata: PixivUgoiraMetadataDTO
+
+    enum CodingKeys: String, CodingKey {
+        case ugoiraMetadata = "ugoira_metadata"
+    }
+}
+
+struct PixivUgoiraMetadataDTO: Decodable, Sendable {
+    let zipURLs: PixivUgoiraZipURLsDTO
+    let frames: [PixivUgoiraFrameDTO]
+
+    enum CodingKeys: String, CodingKey {
+        case zipURLs = "zip_urls"
+        case frames
+    }
+
+    func toDomain() -> UgoiraMetadata? {
+        guard let zipURL = zipURLs.medium else { return nil }
+        let mappedFrames = frames.map { UgoiraFrame(file: $0.file, delayMs: max($0.delay, 16)) }
+        guard !mappedFrames.isEmpty else { return nil }
+        return UgoiraMetadata(zipURL: zipURL, frames: mappedFrames)
+    }
+}
+
+struct PixivUgoiraZipURLsDTO: Decodable, Sendable {
+    let medium: URL?
+}
+
+struct PixivUgoiraFrameDTO: Decodable, Sendable {
+    let file: String
+    let delay: Int
 }
 
 struct PixivUserDTO: Decodable, Sendable {

@@ -39,21 +39,8 @@ actor PixivImageLoader {
 
         let session = self.session
         let task = Task<CGImage, Error> {
-            var request = URLRequest(url: url)
-            request.setValue(PixivConfiguration.imageReferer, forHTTPHeaderField: "Referer")
-            request.setValue(PixivConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
-
-            let (data, response): (Data, URLResponse)
-            do {
-                (data, response) = try await session.data(for: request)
-            } catch let error as URLError where error.code == .cancelled {
-                throw CancellationError()
-            }
-
-            guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode),
-                  !data.isEmpty,
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let data = try await Self.fetchData(from: url, using: session)
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                   let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
             else {
                 throw PixivAPIError.invalidImage
@@ -67,6 +54,31 @@ actor PixivImageLoader {
         let image = try await task.value
         store(image, for: url)
         return image
+    }
+
+    func rawData(for url: URL) async throws -> Data {
+        try await Self.fetchData(from: url, using: session)
+    }
+
+    private static func fetchData(from url: URL, using session: URLSession) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue(PixivConfiguration.imageReferer, forHTTPHeaderField: "Referer")
+        request.setValue(PixivConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
+
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        }
+
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              !data.isEmpty
+        else {
+            throw PixivAPIError.invalidImage
+        }
+        return data
     }
 
     func clearMemory() {
