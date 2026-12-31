@@ -7,6 +7,7 @@ extension ShapeStyle where Self == Color {
 struct BookmarkButton: View {
     @Environment(Library.self) private var library
     let work: Artwork
+    var onEdit: (() -> Void)?
 
     var body: some View {
         let saved = library.isBookmarked(work)
@@ -20,6 +21,14 @@ struct BookmarkButton: View {
         .buttonBorderShape(.circle)
         .controlSize(.large)
         .accessibilityIdentifier("bookmark")
+        .contextMenu {
+            if let onEdit {
+                Button("编辑收藏标签与可见性", systemImage: "tag", action: onEdit)
+            }
+            Button(saved ? "取消收藏" : "快速公开收藏", systemImage: saved ? "heart.slash" : "heart") {
+                library.toggleBookmark(work)
+            }
+        }
     }
 }
 

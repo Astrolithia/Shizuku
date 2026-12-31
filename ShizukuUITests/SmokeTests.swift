@@ -74,6 +74,57 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testArtistProfileCommentsAndPrivateBookmarkTags() {
+        let app = launch()
+        tap(app, "openFeatured")
+
+        // 1. Open Artist Profile and navigate to connections
+        tap(app, "openArtistProfile")
+        XCTAssertTrue(app.staticTexts["artistProfileName"].waitForExistence(timeout: 5))
+        tap(app, "artistFollowButton")
+        tap(app, "artistFollowingLink")
+        XCTAssertTrue(app.segmentedControls["connectionsKindPicker"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 2. Scroll to reveal social actions, open comments and post a comment
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: end)
+
+        tap(app, "openCommentsButton")
+        let commentField = app.textViews["commentInputField"].exists
+            ? app.textViews["commentInputField"]
+            : app.textFields["commentInputField"]
+        XCTAssertTrue(commentField.waitForExistence(timeout: 5))
+        commentField.tap()
+        commentField.typeText("M2 UI 测试评论")
+        tap(app, "submitCommentButton")
+        XCTAssertTrue(app.staticTexts["M2 UI 测试评论"].waitForExistence(timeout: 5))
+        tap(app, "closeCommentsSheet")
+
+        // 3. Edit bookmark: switch to private + add custom tag, then verify in CollectionView
+        tap(app, "editBookmarkButton")
+        let visibilityPicker = app.segmentedControls["bookmarkVisibilityPicker"]
+        XCTAssertTrue(visibilityPicker.waitForExistence(timeout: 5))
+        visibilityPicker.buttons["非公开"].tap()
+
+        let tagField = app.textFields["customBookmarkTagField"]
+        XCTAssertTrue(tagField.waitForExistence(timeout: 5))
+        tagField.tap()
+        tagField.typeText("最爱")
+        tap(app, "addCustomBookmarkTagButton")
+        tap(app, "saveBookmarkButton")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(app, "收藏")
+        let collectionPicker = app.segmentedControls["collectionVisibilityPicker"]
+        XCTAssertTrue(collectionPicker.waitForExistence(timeout: 5))
+        collectionPicker.buttons["非公开收藏"].tap()
+        tap(app, "bookmarkTagFilter-最爱")
+        XCTAssertTrue(app.buttons["work-101"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

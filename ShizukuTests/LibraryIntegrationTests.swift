@@ -87,8 +87,13 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
         FeedPage(works: [Self.makeWork(id: 601, title: "Top")], nextURL: nil)
     }
 
-    func followingFeed() async throws -> FeedPage { .empty }
-    func bookmarks(userID: Int) async throws -> FeedPage { .empty }
+    func followingFeed(scope: FollowingFeedScope) async throws -> FeedPage { .empty }
+    func bookmarks(userID: Int, visibility: PixivVisibility, tag: String?) async throws -> FeedPage { .empty }
+    func bookmarkDetail(illustID: Int) async throws -> BookmarkDetailInfo {
+        BookmarkDetailInfo(isBookmarked: false, visibility: .public, tags: [])
+    }
+    func bookmarkTags(userID: Int, visibility: PixivVisibility) async throws -> BookmarkTagPage { .empty }
+    func nextBookmarkTagsPage(url: URL) async throws -> BookmarkTagPage { .empty }
     func related(to illustID: Int) async throws -> FeedPage { .empty }
     func search(query: String) async throws -> FeedPage { .empty }
     func trendingTags() async throws -> [TrendingTopic] { [] }
@@ -98,6 +103,38 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
             frames: [UgoiraFrame(file: "000000.jpg", delayMs: 60)]
         )
     }
+    func userDetail(userID: Int) async throws -> ArtistProfile {
+        ArtistProfile(
+            id: userID,
+            name: "Author \(userID)",
+            account: "author_\(userID)",
+            avatar: nil,
+            background: nil,
+            bio: "",
+            region: nil,
+            job: nil,
+            webpage: nil,
+            twitterAccount: nil,
+            twitterURL: nil,
+            totalIllusts: 1,
+            totalManga: 0,
+            totalNovels: 0,
+            totalFollowUsers: 0,
+            totalPublicBookmarks: 0,
+            isFollowed: false,
+            followVisibility: .public
+        )
+    }
+    func userWorks(userID: Int, type: ArtistWorkType) async throws -> FeedPage { .empty }
+    func userConnections(userID: Int, kind: UserConnectionKind, visibility: PixivVisibility) async throws -> UserPreviewPage { .empty }
+    func nextUserConnectionsPage(url: URL) async throws -> UserPreviewPage { .empty }
+    func followDetail(userID: Int) async throws -> FollowDetailInfo {
+        FollowDetailInfo(isFollowed: false, visibility: .public)
+    }
+    func comments(illustID: Int) async throws -> CommentPage { .empty }
+    func commentReplies(commentID: Int) async throws -> CommentPage { .empty }
+    func nextCommentsPage(url: URL) async throws -> CommentPage { .empty }
+    func postComment(illustID: Int, comment: String, parentCommentID: Int?) async throws {}
 
     func nextPage(url: URL) async throws -> FeedPage {
         FeedPage(
@@ -106,11 +143,11 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
         )
     }
 
-    func setBookmark(illustID: Int, bookmarked: Bool) async throws {
+    func setBookmark(illustID: Int, bookmarked: Bool, visibility: PixivVisibility, tags: [String]) async throws {
         if failMutations { throw PixivAPIError.server(statusCode: 500, message: "boom") }
     }
 
-    func setFollow(userID: Int, followed: Bool) async throws {
+    func setFollow(userID: Int, followed: Bool, visibility: PixivVisibility) async throws {
         if failMutations { throw PixivAPIError.server(statusCode: 500, message: "boom") }
     }
 }

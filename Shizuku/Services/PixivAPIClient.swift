@@ -3,15 +3,45 @@ import Foundation
 protocol PixivServiceProtocol: Sendable {
     func recommended(kind: DiscoverFeedKind) async throws -> FeedPage
     func ranking(period: RankingPeriod) async throws -> FeedPage
-    func followingFeed() async throws -> FeedPage
-    func bookmarks(userID: Int) async throws -> FeedPage
+    func followingFeed(scope: FollowingFeedScope) async throws -> FeedPage
+    func bookmarks(userID: Int, visibility: PixivVisibility, tag: String?) async throws -> FeedPage
+    func bookmarkDetail(illustID: Int) async throws -> BookmarkDetailInfo
+    func bookmarkTags(userID: Int, visibility: PixivVisibility) async throws -> BookmarkTagPage
+    func nextBookmarkTagsPage(url: URL) async throws -> BookmarkTagPage
     func related(to illustID: Int) async throws -> FeedPage
     func search(query: String) async throws -> FeedPage
     func trendingTags() async throws -> [TrendingTopic]
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata
+    func userDetail(userID: Int) async throws -> ArtistProfile
+    func userWorks(userID: Int, type: ArtistWorkType) async throws -> FeedPage
+    func userConnections(userID: Int, kind: UserConnectionKind, visibility: PixivVisibility) async throws -> UserPreviewPage
+    func nextUserConnectionsPage(url: URL) async throws -> UserPreviewPage
+    func followDetail(userID: Int) async throws -> FollowDetailInfo
+    func comments(illustID: Int) async throws -> CommentPage
+    func commentReplies(commentID: Int) async throws -> CommentPage
+    func nextCommentsPage(url: URL) async throws -> CommentPage
+    func postComment(illustID: Int, comment: String, parentCommentID: Int?) async throws
     func nextPage(url: URL) async throws -> FeedPage
-    func setBookmark(illustID: Int, bookmarked: Bool) async throws
-    func setFollow(userID: Int, followed: Bool) async throws
+    func setBookmark(illustID: Int, bookmarked: Bool, visibility: PixivVisibility, tags: [String]) async throws
+    func setFollow(userID: Int, followed: Bool, visibility: PixivVisibility) async throws
+}
+
+extension PixivServiceProtocol {
+    func followingFeed() async throws -> FeedPage {
+        try await followingFeed(scope: .all)
+    }
+
+    func bookmarks(userID: Int) async throws -> FeedPage {
+        try await bookmarks(userID: userID, visibility: .public, tag: nil)
+    }
+
+    func setBookmark(illustID: Int, bookmarked: Bool) async throws {
+        try await setBookmark(illustID: illustID, bookmarked: bookmarked, visibility: .public, tags: [])
+    }
+
+    func setFollow(userID: Int, followed: Bool) async throws {
+        try await setFollow(userID: userID, followed: followed, visibility: .public)
+    }
 }
 
 final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
@@ -77,23 +107,51 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
         return response.toFeedPage()
     }
 
-    func followingFeed() async throws -> FeedPage {
+    func followingFeed(scope: FollowingFeedScope) async throws -> FeedPage {
         let response: PixivIllustrationFeedDTO = try await get(
             "/v2/illust/follow",
-            query: [("restrict", "all")]
+            query: [("restrict", scope.rawValue)]
         )
         return response.toFeedPage()
     }
 
-    func bookmarks(userID: Int) async throws -> FeedPage {
+    func bookmarks(userID: Int, visibility: PixivVisibility, tag: String?) async throws -> FeedPage {
+        var query: [(String, String)] = [
+            ("user_id", String(userID)),
+            ("restrict", visibility.rawValue)
+        ]
+        if let trimmed = tag?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            query.append(("tag", trimmed))
+        }
         let response: PixivIllustrationFeedDTO = try await get(
             "/v1/user/bookmarks/illust",
-            query: [
-                ("user_id", String(userID)),
-                ("restrict", "public")
-            ]
+            query: query
         )
         return response.toFeedPage()
+    }
+
+    func bookmarkDetail(illustID: Int) async throws -> BookmarkDetailInfo {
+        let response: PixivBookmarkDetailResponseDTO = try await get(
+            "/v2/illust/bookmark/detail",
+            query: [("illust_id", String(illustID))]
+        )
+        return response.bookmarkDetail.toDomain()
+    }
+
+    func bookmarkTags(userID: Int, visibility: PixivVisibility) async throws -> BookmarkTagPage {
+        let response: PixivBookmarkTagsResponseDTO = try await get(
+            "/v1/user/bookmark-tags/illust",
+            query: [
+                ("user_id", String(userID)),
+                ("restrict", visibility.rawValue)
+            ]
+        )
+        return response.toBookmarkTagPage()
+    }
+
+    func nextBookmarkTagsPage(url: URL) async throws -> BookmarkTagPage {
+        let response: PixivBookmarkTagsResponseDTO = try await get(url: url)
+        return response.toBookmarkTagPage()
     }
 
     func related(to illustID: Int) async throws -> FeedPage {
@@ -140,17 +198,114 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
         return metadata
     }
 
+    func userDetail(userID: Int) async throws -> ArtistProfile {
+        let response: PixivUserDetailResponseDTO = try await get(
+            "/v1/user/detail",
+            query: [
+                ("filter", "for_ios"),
+                ("user_id", String(userID))
+            ]
+        )
+        return response.toArtistProfile()
+    }
+
+    func userWorks(userID: Int, type: ArtistWorkType) async throws -> FeedPage {
+        let response: PixivIllustrationFeedDTO = try await get(
+            "/v1/user/illusts",
+            query: [
+                ("filter", "for_ios"),
+                ("user_id", String(userID)),
+                ("type", type.rawValue)
+            ]
+        )
+        return response.toFeedPage()
+    }
+
+    func userConnections(
+        userID: Int,
+        kind: UserConnectionKind,
+        visibility: PixivVisibility
+    ) async throws -> UserPreviewPage {
+        let path = kind == .following ? "/v1/user/following" : "/v1/user/follower"
+        var query: [(String, String)] = [
+            ("filter", "for_ios"),
+            ("user_id", String(userID))
+        ]
+        if kind == .following {
+            query.append(("restrict", visibility.rawValue))
+        }
+        let response: PixivUserPreviewResponseDTO = try await get(path, query: query)
+        return response.toUserPreviewPage()
+    }
+
+    func nextUserConnectionsPage(url: URL) async throws -> UserPreviewPage {
+        let response: PixivUserPreviewResponseDTO = try await get(url: url)
+        return response.toUserPreviewPage()
+    }
+
+    func followDetail(userID: Int) async throws -> FollowDetailInfo {
+        let response: PixivFollowDetailResponseDTO = try await get(
+            "/v1/user/follow/detail",
+            query: [("user_id", String(userID))]
+        )
+        return response.followDetail.toDomain()
+    }
+
+    func comments(illustID: Int) async throws -> CommentPage {
+        let response: PixivCommentPageDTO = try await get(
+            "/v3/illust/comments",
+            query: [("illust_id", String(illustID))]
+        )
+        return response.toCommentPage()
+    }
+
+    func commentReplies(commentID: Int) async throws -> CommentPage {
+        let response: PixivCommentPageDTO = try await get(
+            "/v2/illust/comment/replies",
+            query: [("comment_id", String(commentID))]
+        )
+        return response.toCommentPage()
+    }
+
+    func nextCommentsPage(url: URL) async throws -> CommentPage {
+        let response: PixivCommentPageDTO = try await get(url: url)
+        return response.toCommentPage()
+    }
+
+    func postComment(illustID: Int, comment: String, parentCommentID: Int?) async throws {
+        var form: [(String, String)] = [
+            ("illust_id", String(illustID)),
+            ("comment", comment)
+        ]
+        if let parentCommentID {
+            form.append(("parent_comment_id", String(parentCommentID)))
+        }
+        try await post("/v1/illust/comment/add", form: form)
+    }
+
     func nextPage(url: URL) async throws -> FeedPage {
         let response: PixivIllustrationFeedDTO = try await get(url: url)
         return response.toFeedPage()
     }
 
-    func setBookmark(illustID: Int, bookmarked: Bool) async throws {
+    func setBookmark(
+        illustID: Int,
+        bookmarked: Bool,
+        visibility: PixivVisibility,
+        tags: [String]
+    ) async throws {
         if bookmarked {
-            try await post(
-                "/v2/illust/bookmark/add",
-                form: [("illust_id", String(illustID)), ("restrict", "public")]
-            )
+            var form: [(String, String)] = [
+                ("illust_id", String(illustID)),
+                ("restrict", visibility.rawValue)
+            ]
+            let normalized = tags
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !normalized.isEmpty {
+                form.append(("tags[]", normalized.joined(separator: " ")))
+            }
+            try await post("/v2/illust/bookmark/add", form: form)
         } else {
             try await post(
                 "/v1/illust/bookmark/delete",
@@ -159,11 +314,15 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
         }
     }
 
-    func setFollow(userID: Int, followed: Bool) async throws {
+    func setFollow(
+        userID: Int,
+        followed: Bool,
+        visibility: PixivVisibility
+    ) async throws {
         if followed {
             try await post(
                 "/v1/user/follow/add",
-                form: [("user_id", String(userID)), ("restrict", "public")]
+                form: [("user_id", String(userID)), ("restrict", visibility.rawValue)]
             )
         } else {
             try await post(

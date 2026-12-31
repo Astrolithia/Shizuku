@@ -23,10 +23,10 @@
 - [x] 原图下载保存到系统相册（单图保存与多图批量保存，`NSPhotoLibraryAddUsageDescription`）
 - [x] Ugoira 动图播放（`/v1/ugoira/metadata`、纯 Swift ZIP 解包、按帧延迟播放与暂停/进度控制）
 
-### M2 · 画师主页与社交闭环
-- [ ] 画师主页（`/v1/user/detail`、`/v1/user/illusts`：封面、简介、关注/私密关注、插画/漫画切换、关注与粉丝列表）
-- [ ] 评论系统（`/v3/illust/comments`、楼中楼回复、发表与回复评论）
-- [ ] 收藏增强（公开/私密收藏切换、收藏标签编辑 `/v2/illust/bookmark/detail`、收藏页按可见性与标签筛选）
+### M2 · 画师主页与社交闭环（已完成）
+- [x] 画师主页（`/v1/user/detail`、`/v1/user/illusts`：封面、简介、关注/私密关注、插画/漫画切换、关注与粉丝列表）
+- [x] 评论系统（`/v3/illust/comments`、楼中楼回复、发表与回复评论）
+- [x] 收藏增强（公开/私密收藏切换、收藏标签编辑 `/v2/illust/bookmark/detail`、收藏页按可见性与标签筛选）
 
 ### M3 · 搜索增强与排行榜补全
 - [ ] 搜索自动补全（`/v2/search/autocomplete`）

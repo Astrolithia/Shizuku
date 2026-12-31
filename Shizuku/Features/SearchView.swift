@@ -66,13 +66,15 @@ struct SearchView: View {
                         ScrollView(.horizontal) {
                             HStack(spacing: 18) {
                                 ForEach(artists.prefix(12)) { artist in
-                                    Button { select(artist.artist) } label: {
+                                    NavigationLink(value: ArtistRoute(work: artist)) {
                                         VStack {
                                             Avatar(work: artist, size: 56)
                                             Text(artist.artist).font(.caption.bold()).lineLimit(1)
                                         }
                                         .frame(width: 64)
-                                    }.buttonStyle(.plain)
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }.padding(.horizontal, 18)
                         }.scrollIndicators(.hidden)

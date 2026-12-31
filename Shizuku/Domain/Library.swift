@@ -11,8 +11,13 @@ final class Library {
 
     // Local offline preview state (persisted in UserDefaults)
     private(set) var bookmarks: Set<Int>
+    private(set) var offlineBookmarkRecords: [Int: OfflineBookmarkRecord]
     private(set) var following: Set<String>
+    private(set) var offlineFollowVisibility: [String: PixivVisibility]
     private(set) var recent: [String]
+    private var offlineCommentsByWork: [Int: [ArtworkComment]] = [:]
+    private var offlineRepliesByComment: [Int: [ArtworkComment]] = [:]
+    private var nextOfflineCommentID = 9000
 
     // Live authenticated Pixiv state
     private(set) var discoverWorks: [DiscoverFeedKind: [Artwork]] = [:]
@@ -27,23 +32,29 @@ final class Library {
     private(set) var rankingPaging: Set<RankingPeriod> = []
     private(set) var rankingError: [RankingPeriod: String] = [:]
 
+    private(set) var followingScope: FollowingFeedScope = .all
     private(set) var followingFeed: [Artwork] = []
     private(set) var followingNextURL: URL?
     private(set) var followingLoading = false
     private(set) var followingPaging = false
     private(set) var followingError: String?
 
+    private(set) var bookmarkVisibility: PixivVisibility = .public
+    private(set) var selectedBookmarkTag: String?
     private(set) var bookmarksFeed: [Artwork] = []
     private(set) var bookmarksNextURL: URL?
     private(set) var bookmarksLoading = false
     private(set) var bookmarksPaging = false
     private(set) var bookmarksError: String?
+    private(set) var bookmarkTags: [BookmarkTagCount] = []
+    private(set) var bookmarkTagsLoading = false
 
     private(set) var trendingTopics: [TrendingTopic] = []
     private(set) var trendingLoading = false
 
     private(set) var liveBookmarks: Set<Int> = []
     private(set) var liveFollowingArtistIDs: Set<Int> = []
+    private(set) var liveFollowVisibilityByUserID: [Int: PixivVisibility] = [:]
     var actionError: String?
 
     init(
@@ -56,9 +67,39 @@ final class Library {
         self.auth = auth
         self.api = api
         self.defaults = defaults
-        bookmarks = Set(defaults.array(forKey: "demo.bookmarks") as? [Int] ?? [])
-        following = Set(defaults.stringArray(forKey: "demo.following") ?? [])
+
+        let savedBookmarks = Set(defaults.array(forKey: "demo.bookmarks") as? [Int] ?? [])
+        var initialBookmarkRecords: [Int: OfflineBookmarkRecord]
+        if let raw = defaults.data(forKey: "demo.bookmarkRecords"),
+           let decoded = try? JSONDecoder().decode([Int: OfflineBookmarkRecord].self, from: raw) {
+            initialBookmarkRecords = decoded
+        } else {
+            initialBookmarkRecords = Dictionary(
+                uniqueKeysWithValues: savedBookmarks.map { ($0, OfflineBookmarkRecord(visibility: .public, tags: [])) }
+            )
+        }
+        for id in savedBookmarks where initialBookmarkRecords[id] == nil {
+            initialBookmarkRecords[id] = OfflineBookmarkRecord(visibility: .public, tags: [])
+        }
+        bookmarks = savedBookmarks
+        offlineBookmarkRecords = initialBookmarkRecords
+
+        let savedFollowing = Set(defaults.stringArray(forKey: "demo.following") ?? [])
+        var initialFollowVisibility: [String: PixivVisibility]
+        if let raw = defaults.data(forKey: "demo.followVisibility"),
+           let decoded = try? JSONDecoder().decode([String: PixivVisibility].self, from: raw) {
+            initialFollowVisibility = decoded
+        } else {
+            initialFollowVisibility = Dictionary(uniqueKeysWithValues: savedFollowing.map { ($0, .public) })
+        }
+        for artist in savedFollowing where initialFollowVisibility[artist] == nil {
+            initialFollowVisibility[artist] = .public
+        }
+        following = savedFollowing
+        offlineFollowVisibility = initialFollowVisibility
+
         recent = defaults.stringArray(forKey: "demo.recent") ?? []
+        seedOfflineComments()
     }
 
     var isLiveMode: Bool {
@@ -70,56 +111,89 @@ final class Library {
     }
 
     func isFollowing(_ work: Artwork) -> Bool {
-        if isLiveMode, let artistID = work.artistID {
-            return liveFollowingArtistIDs.contains(artistID)
+        isFollowing(userID: work.artistID, artistName: work.artist)
+    }
+
+    func isFollowing(userID: Int?, artistName: String) -> Bool {
+        if isLiveMode, let userID {
+            return liveFollowingArtistIDs.contains(userID)
         }
-        return following.contains(work.artist)
+        return following.contains(artistName)
+    }
+
+    func followVisibility(userID: Int?, artistName: String) -> PixivVisibility {
+        if isLiveMode, let userID {
+            return liveFollowVisibilityByUserID[userID] ?? .public
+        }
+        return offlineFollowVisibility[artistName] ?? .public
     }
 
     func toggleBookmark(_ work: Artwork) {
         if isLiveMode {
             let nextState = !liveBookmarks.contains(work.id)
-            applyLiveBookmark(work, bookmarked: nextState)
+            applyLiveBookmark(work, bookmarked: nextState, visibility: .public)
             Task {
                 do {
-                    try await api.setBookmark(illustID: work.id, bookmarked: nextState)
+                    try await api.setBookmark(illustID: work.id, bookmarked: nextState, visibility: .public, tags: [])
                 } catch is CancellationError {
                     return
                 } catch {
-                    applyLiveBookmark(work, bookmarked: !nextState)
+                    applyLiveBookmark(work, bookmarked: !nextState, visibility: .public)
                     actionError = error.localizedDescription
                 }
             }
             return
         }
 
-        if !bookmarks.insert(work.id).inserted { bookmarks.remove(work.id) }
-        defaults.set(Array(bookmarks), forKey: "demo.bookmarks")
+        if bookmarks.contains(work.id) {
+            bookmarks.remove(work.id)
+            offlineBookmarkRecords.removeValue(forKey: work.id)
+        } else {
+            bookmarks.insert(work.id)
+            offlineBookmarkRecords[work.id] = OfflineBookmarkRecord(visibility: .public, tags: [])
+        }
+        persistOfflineBookmarks()
     }
 
     func toggleFollowing(_ work: Artwork) {
-        if isLiveMode, let artistID = work.artistID {
-            let nextState = !liveFollowingArtistIDs.contains(artistID)
-            setLiveFollowState(artistID: artistID, followed: nextState)
-            Task {
-                do {
-                    try await api.setFollow(userID: artistID, followed: nextState)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    setLiveFollowState(artistID: artistID, followed: !nextState)
-                    actionError = error.localizedDescription
-                }
+        let nextState = !isFollowing(work)
+        Task {
+            await setFollow(
+                userID: work.artistID,
+                artistName: work.artist,
+                followed: nextState,
+                visibility: .public
+            )
+        }
+    }
+
+    func toggleFollowing(_ artist: String) {
+        let nextState = !following.contains(artist)
+        setOfflineFollow(artistName: artist, followed: nextState, visibility: .public)
+    }
+
+    func setFollow(
+        userID: Int?,
+        artistName: String,
+        followed: Bool,
+        visibility: PixivVisibility = .public
+    ) async {
+        if isLiveMode, let userID {
+            let previousFollowed = liveFollowingArtistIDs.contains(userID)
+            let previousVisibility = liveFollowVisibilityByUserID[userID] ?? .public
+            setLiveFollowState(artistID: userID, followed: followed, visibility: visibility)
+            do {
+                try await api.setFollow(userID: userID, followed: followed, visibility: visibility)
+            } catch is CancellationError {
+                return
+            } catch {
+                setLiveFollowState(artistID: userID, followed: previousFollowed, visibility: previousVisibility)
+                actionError = error.localizedDescription
             }
             return
         }
 
-        toggleFollowing(work.artist)
-    }
-
-    func toggleFollowing(_ artist: String) {
-        if !following.insert(artist).inserted { following.remove(artist) }
-        defaults.set(Array(following), forKey: "demo.following")
+        setOfflineFollow(artistName: artistName, followed: followed, visibility: visibility)
     }
 
     func remember(_ query: String) {
@@ -147,23 +221,72 @@ final class Library {
         rankingPaging = []
         rankingError = [:]
 
+        followingScope = .all
         followingFeed = []
         followingNextURL = nil
         followingLoading = false
         followingPaging = false
         followingError = nil
 
+        bookmarkVisibility = .public
+        selectedBookmarkTag = nil
         bookmarksFeed = []
         bookmarksNextURL = nil
         bookmarksLoading = false
         bookmarksPaging = false
         bookmarksError = nil
+        bookmarkTags = []
+        bookmarkTagsLoading = false
 
         trendingTopics = []
         trendingLoading = false
         liveBookmarks = []
         liveFollowingArtistIDs = []
+        liveFollowVisibilityByUserID = [:]
         actionError = nil
+    }
+
+    // MARK: - Offline Filtered Views
+
+    func offlineFollowingWorks(scope: FollowingFeedScope) -> [Artwork] {
+        catalog.works.filter { work in
+            guard following.contains(work.artist) else { return false }
+            let visibility = offlineFollowVisibility[work.artist] ?? .public
+            return switch scope {
+            case .all: true
+            case .public: visibility == .public
+            case .private: visibility == .private
+            }
+        }
+    }
+
+    func offlineBookmarkedWorks(visibility: PixivVisibility, tag: String?) -> [Artwork] {
+        catalog.works.filter { work in
+            guard bookmarks.contains(work.id) else { return false }
+            let record = offlineBookmarkRecords[work.id] ?? OfflineBookmarkRecord(visibility: .public, tags: [])
+            guard record.visibility == visibility else { return false }
+            if let tag, !tag.isEmpty {
+                return record.tags.contains(tag)
+            }
+            return true
+        }
+    }
+
+    func offlineBookmarkTags(visibility: PixivVisibility) -> [BookmarkTagCount] {
+        var counts: [String: Int] = [:]
+        for id in bookmarks {
+            let record = offlineBookmarkRecords[id] ?? OfflineBookmarkRecord(visibility: .public, tags: [])
+            guard record.visibility == visibility else { continue }
+            for tag in record.tags {
+                counts[tag, default: 0] += 1
+            }
+        }
+        return counts
+            .map { BookmarkTagCount(name: $0.key, count: $0.value) }
+            .sorted { lhs, rhs in
+                if lhs.count != rhs.count { return lhs.count > rhs.count }
+                return lhs.name < rhs.name
+            }
     }
 
     // MARK: - Discover
@@ -260,17 +383,25 @@ final class Library {
 
     // MARK: - Following & Bookmarks
 
-    func loadFollowingFeed(force: Bool = false) async {
+    func loadFollowingFeed(scope: FollowingFeedScope? = nil, force: Bool = false) async {
+        let targetScope = scope ?? followingScope
+        let scopeChanged = targetScope != followingScope
+        followingScope = targetScope
+
         guard isLiveMode else { return }
-        if !force, !followingFeed.isEmpty { return }
+        if !force, !scopeChanged, !followingFeed.isEmpty { return }
         guard !followingLoading else { return }
 
         followingLoading = true
         followingError = nil
+        if scopeChanged {
+            followingFeed = []
+            followingNextURL = nil
+        }
         defer { followingLoading = false }
 
         do {
-            let page = try await api.followingFeed()
+            let page = try await api.followingFeed(scope: targetScope)
             ingestStatuses(from: page.works)
             followingFeed = deduplicated(page.works)
             followingNextURL = page.nextURL
@@ -298,17 +429,34 @@ final class Library {
         }
     }
 
-    func loadBookmarksFeed(force: Bool = false) async {
+    func loadBookmarksFeed(
+        visibility: PixivVisibility? = nil,
+        tag: String?? = nil,
+        force: Bool = false
+    ) async {
+        let targetVisibility = visibility ?? bookmarkVisibility
+        let targetTag: String? = switch tag {
+        case .none: selectedBookmarkTag
+        case let .some(explicitTag): explicitTag
+        }
+        let filterChanged = targetVisibility != bookmarkVisibility || targetTag != selectedBookmarkTag
+        bookmarkVisibility = targetVisibility
+        selectedBookmarkTag = targetTag
+
         guard isLiveMode, let userID = auth.userID else { return }
-        if !force, !bookmarksFeed.isEmpty { return }
+        if !force, !filterChanged, !bookmarksFeed.isEmpty { return }
         guard !bookmarksLoading else { return }
 
         bookmarksLoading = true
         bookmarksError = nil
+        if filterChanged {
+            bookmarksFeed = []
+            bookmarksNextURL = nil
+        }
         defer { bookmarksLoading = false }
 
         do {
-            let page = try await api.bookmarks(userID: userID)
+            let page = try await api.bookmarks(userID: userID, visibility: targetVisibility, tag: targetTag)
             ingestStatuses(from: page.works)
             bookmarksFeed = deduplicated(page.works)
             bookmarksNextURL = page.nextURL
@@ -333,6 +481,282 @@ final class Library {
             return
         } catch {
             actionError = error.localizedDescription
+        }
+    }
+
+    func loadBookmarkTags(visibility: PixivVisibility? = nil, force: Bool = false) async {
+        let targetVisibility = visibility ?? bookmarkVisibility
+        guard isLiveMode, let userID = auth.userID else { return }
+        if !force, !bookmarkTags.isEmpty, targetVisibility == bookmarkVisibility { return }
+        guard !bookmarkTagsLoading else { return }
+
+        bookmarkTagsLoading = true
+        defer { bookmarkTagsLoading = false }
+
+        do {
+            var collected: [BookmarkTagCount] = []
+            var page = try await api.bookmarkTags(userID: userID, visibility: targetVisibility)
+            collected.append(contentsOf: page.tags)
+            var hops = 0
+            while let next = page.nextURL, hops < 3 {
+                page = try await api.nextBookmarkTagsPage(url: next)
+                collected.append(contentsOf: page.tags)
+                hops += 1
+            }
+            var seen: Set<String> = []
+            bookmarkTags = collected.filter { seen.insert($0.name).inserted }
+        } catch is CancellationError {
+            return
+        } catch {
+            return
+        }
+    }
+
+    // MARK: - Bookmark Detail & Editing
+
+    func bookmarkDetail(for work: Artwork) async throws -> BookmarkDetailInfo {
+        if isLiveMode {
+            return try await api.bookmarkDetail(illustID: work.id)
+        }
+
+        let isSaved = bookmarks.contains(work.id)
+        let record = offlineBookmarkRecords[work.id] ?? OfflineBookmarkRecord(visibility: .public, tags: [])
+        let registeredSet = Set(record.tags)
+        var orderedNames = work.tags
+        for tag in record.tags where !orderedNames.contains(tag) {
+            orderedNames.append(tag)
+        }
+        let options = orderedNames.map { BookmarkTagOption(name: $0, isRegistered: registeredSet.contains($0)) }
+        return BookmarkDetailInfo(
+            isBookmarked: isSaved,
+            visibility: record.visibility,
+            tags: options
+        )
+    }
+
+    func saveBookmark(
+        for work: Artwork,
+        visibility: PixivVisibility,
+        tags: [String]
+    ) async throws {
+        let normalizedTags = deduplicatedStrings(tags)
+        if isLiveMode {
+            try await api.setBookmark(
+                illustID: work.id,
+                bookmarked: true,
+                visibility: visibility,
+                tags: normalizedTags
+            )
+            applyLiveBookmark(work, bookmarked: true, visibility: visibility)
+            await loadBookmarkTags(visibility: bookmarkVisibility, force: true)
+            return
+        }
+
+        bookmarks.insert(work.id)
+        offlineBookmarkRecords[work.id] = OfflineBookmarkRecord(visibility: visibility, tags: normalizedTags)
+        persistOfflineBookmarks()
+    }
+
+    func removeBookmark(for work: Artwork) async throws {
+        if isLiveMode {
+            try await api.setBookmark(illustID: work.id, bookmarked: false, visibility: .public, tags: [])
+            applyLiveBookmark(work, bookmarked: false, visibility: .public)
+            await loadBookmarkTags(visibility: bookmarkVisibility, force: true)
+            return
+        }
+
+        bookmarks.remove(work.id)
+        offlineBookmarkRecords.removeValue(forKey: work.id)
+        persistOfflineBookmarks()
+    }
+
+    // MARK: - Artist Profile & Connections
+
+    func loadArtistProfile(route: ArtistRoute) async throws -> ArtistProfile {
+        if isLiveMode, let userID = route.id {
+            let detail = try await api.userDetail(userID: userID)
+            let followDetail = try? await api.followDetail(userID: userID)
+            let followed = followDetail?.isFollowed ?? detail.isFollowed
+            let visibility = followDetail?.visibility ?? .public
+            setLiveFollowState(artistID: userID, followed: followed, visibility: visibility)
+            return ArtistProfile(
+                id: detail.id,
+                name: detail.name,
+                account: detail.account,
+                avatar: detail.avatar,
+                background: detail.background,
+                bio: detail.bio,
+                region: detail.region,
+                job: detail.job,
+                webpage: detail.webpage,
+                twitterAccount: detail.twitterAccount,
+                twitterURL: detail.twitterURL,
+                totalIllusts: detail.totalIllusts,
+                totalManga: detail.totalManga,
+                totalNovels: detail.totalNovels,
+                totalFollowUsers: detail.totalFollowUsers,
+                totalPublicBookmarks: detail.totalPublicBookmarks,
+                isFollowed: followed,
+                followVisibility: visibility
+            )
+        }
+
+        let artistWorks = catalog.works.filter { $0.artist == route.name }
+        let sampleCover = artistWorks.first?.media ?? route.avatar
+        let totalBookmarks = artistWorks.reduce(0) { $0 + $1.totalBookmarks }
+        return ArtistProfile(
+            id: route.id,
+            name: route.name,
+            account: route.name.lowercased(),
+            avatar: route.avatar ?? sampleCover,
+            background: sampleCover,
+            bio: "离线示例画师主页 · 共收录 \(artistWorks.count) 幅插画作品，支持体验关注、私密关注与作品切换。",
+            region: "东京",
+            job: "插画师",
+            webpage: nil,
+            twitterAccount: nil,
+            twitterURL: nil,
+            totalIllusts: artistWorks.count,
+            totalManga: 0,
+            totalNovels: 0,
+            totalFollowUsers: max(catalogArtistNames().count - 1, 0),
+            totalPublicBookmarks: totalBookmarks,
+            isFollowed: following.contains(route.name),
+            followVisibility: offlineFollowVisibility[route.name] ?? .public
+        )
+    }
+
+    func loadArtistWorks(route: ArtistRoute, type: ArtistWorkType) async throws -> FeedPage {
+        if isLiveMode, let userID = route.id {
+            let page = try await api.userWorks(userID: userID, type: type)
+            ingestStatuses(from: page.works)
+            return FeedPage(works: deduplicated(page.works), nextURL: page.nextURL)
+        }
+
+        let works = catalog.works.filter { $0.artist == route.name }
+        switch type {
+        case .illust:
+            return FeedPage(works: works, nextURL: nil)
+        case .manga:
+            return .empty
+        }
+    }
+
+    func loadNextFeedPage(url: URL) async throws -> FeedPage {
+        let page = try await api.nextPage(url: url)
+        ingestStatuses(from: page.works)
+        return FeedPage(works: deduplicated(page.works), nextURL: page.nextURL)
+    }
+
+    func loadUserConnections(
+        userID: Int?,
+        artistName: String,
+        kind: UserConnectionKind,
+        visibility: PixivVisibility
+    ) async throws -> UserPreviewPage {
+        if isLiveMode, let userID {
+            let page = try await api.userConnections(userID: userID, kind: kind, visibility: visibility)
+            for item in page.users where item.isFollowed {
+                liveFollowingArtistIDs.insert(item.id)
+            }
+            return page
+        }
+
+        let peers = catalogArtistNames().filter { $0 != artistName }
+        let items: [UserPreviewItem] = peers.enumerated().map { idx, name in
+            let works = catalog.works.filter { $0.artist == name }
+            return UserPreviewItem(
+                id: 8000 + idx,
+                name: name,
+                account: name.lowercased(),
+                avatar: works.first?.avatar ?? works.first?.media,
+                isFollowed: following.contains(name),
+                works: Array(works.prefix(3))
+            )
+        }
+        return UserPreviewPage(users: items, nextURL: nil)
+    }
+
+    func loadNextUserConnections(url: URL) async throws -> UserPreviewPage {
+        let page = try await api.nextUserConnectionsPage(url: url)
+        for item in page.users where item.isFollowed {
+            liveFollowingArtistIDs.insert(item.id)
+        }
+        return page
+    }
+
+    // MARK: - Comments
+
+    func loadComments(for illustID: Int) async throws -> CommentPage {
+        if isLiveMode {
+            return try await api.comments(illustID: illustID)
+        }
+        let comments = offlineCommentsByWork[illustID] ?? []
+        return CommentPage(totalComments: comments.count, comments: comments, nextURL: nil)
+    }
+
+    func loadCommentReplies(commentID: Int) async throws -> CommentPage {
+        if isLiveMode {
+            return try await api.commentReplies(commentID: commentID)
+        }
+        let replies = offlineRepliesByComment[commentID] ?? []
+        return CommentPage(totalComments: replies.count, comments: replies, nextURL: nil)
+    }
+
+    func loadNextComments(url: URL) async throws -> CommentPage {
+        try await api.nextCommentsPage(url: url)
+    }
+
+    func postComment(
+        for illustID: Int,
+        text: String,
+        parentCommentID: Int?
+    ) async throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        if isLiveMode {
+            try await api.postComment(illustID: illustID, comment: trimmed, parentCommentID: parentCommentID)
+            return
+        }
+
+        nextOfflineCommentID += 1
+        let newComment = ArtworkComment(
+            id: nextOfflineCommentID,
+            text: trimmed,
+            date: "刚刚",
+            userID: nil,
+            userName: "我",
+            userAccount: "local_user",
+            userAvatar: nil,
+            hasReplies: false,
+            parentCommentText: nil,
+            parentUserName: nil,
+            stampURL: nil
+        )
+
+        if let parentCommentID {
+            offlineRepliesByComment[parentCommentID, default: []].append(newComment)
+            if var list = offlineCommentsByWork[illustID],
+               let index = list.firstIndex(where: { $0.id == parentCommentID }) {
+                let target = list[index]
+                list[index] = ArtworkComment(
+                    id: target.id,
+                    text: target.text,
+                    date: target.date,
+                    userID: target.userID,
+                    userName: target.userName,
+                    userAccount: target.userAccount,
+                    userAvatar: target.userAvatar,
+                    hasReplies: true,
+                    parentCommentText: target.parentCommentText,
+                    parentUserName: target.parentUserName,
+                    stampURL: target.stampURL
+                )
+                offlineCommentsByWork[illustID] = list
+            }
+        } else {
+            offlineCommentsByWork[illustID, default: []].insert(newComment, at: 0)
         }
     }
 
@@ -394,6 +818,78 @@ final class Library {
 
     // MARK: - Private Helpers
 
+    private func seedOfflineComments() {
+        offlineCommentsByWork[101] = [
+            ArtworkComment(
+                id: 5001,
+                text: "海面和云层的光影层次太通透了，三张差分都很喜欢！",
+                date: "2026-07-27 14:20",
+                userID: nil,
+                userName: "日和",
+                userAccount: "hiyori",
+                userAvatar: .asset("ember"),
+                hasReplies: true,
+                parentCommentText: nil,
+                parentUserName: nil,
+                stampURL: nil
+            ),
+            ArtworkComment(
+                id: 5002,
+                text: "电线剪影配盛夏蓝天很有氛围感。",
+                date: "2026-07-27 16:05",
+                userID: nil,
+                userName: "nagi",
+                userAccount: "nagi",
+                userAvatar: .asset("azur"),
+                hasReplies: false,
+                parentCommentText: nil,
+                parentUserName: nil,
+                stampURL: nil
+            )
+        ]
+        offlineRepliesByComment[5001] = [
+            ArtworkComment(
+                id: 5101,
+                text: "谢谢喜欢！海岸线那张改了好几版色调。",
+                date: "2026-07-27 15:02",
+                userID: nil,
+                userName: "青井",
+                userAccount: "aoi",
+                userAvatar: .asset("midsummer"),
+                hasReplies: false,
+                parentCommentText: "海面和云层的光影层次太通透了，三张差分都很喜欢！",
+                parentUserName: "日和",
+                stampURL: nil
+            )
+        ]
+    }
+
+    private func catalogArtistNames() -> [String] {
+        var seen: Set<String> = []
+        return catalog.works.map(\.artist).filter { seen.insert($0).inserted }
+    }
+
+    private func setOfflineFollow(artistName: String, followed: Bool, visibility: PixivVisibility) {
+        if followed {
+            following.insert(artistName)
+            offlineFollowVisibility[artistName] = visibility
+        } else {
+            following.remove(artistName)
+            offlineFollowVisibility.removeValue(forKey: artistName)
+        }
+        defaults.set(Array(following), forKey: "demo.following")
+        if let encoded = try? JSONEncoder().encode(offlineFollowVisibility) {
+            defaults.set(encoded, forKey: "demo.followVisibility")
+        }
+    }
+
+    private func persistOfflineBookmarks() {
+        defaults.set(Array(bookmarks), forKey: "demo.bookmarks")
+        if let encoded = try? JSONEncoder().encode(offlineBookmarkRecords) {
+            defaults.set(encoded, forKey: "demo.bookmarkRecords")
+        }
+    }
+
     private func ingestStatuses(from works: [Artwork]) {
         for work in works {
             if work.initialBookmarked {
@@ -405,11 +901,14 @@ final class Library {
         }
     }
 
-    private func applyLiveBookmark(_ work: Artwork, bookmarked: Bool) {
+    private func applyLiveBookmark(_ work: Artwork, bookmarked: Bool, visibility: PixivVisibility) {
         if bookmarked {
             liveBookmarks.insert(work.id)
-            if !bookmarksFeed.contains(where: { $0.id == work.id }) {
+            if visibility == bookmarkVisibility && selectedBookmarkTag == nil,
+               !bookmarksFeed.contains(where: { $0.id == work.id }) {
                 bookmarksFeed.insert(work, at: 0)
+            } else if visibility != bookmarkVisibility {
+                bookmarksFeed.removeAll { $0.id == work.id }
             }
         } else {
             liveBookmarks.remove(work.id)
@@ -417,16 +916,25 @@ final class Library {
         }
     }
 
-    private func setLiveFollowState(artistID: Int, followed: Bool) {
+    private func setLiveFollowState(artistID: Int, followed: Bool, visibility: PixivVisibility) {
         if followed {
             liveFollowingArtistIDs.insert(artistID)
+            liveFollowVisibilityByUserID[artistID] = visibility
         } else {
             liveFollowingArtistIDs.remove(artistID)
+            liveFollowVisibilityByUserID.removeValue(forKey: artistID)
         }
     }
 
     private func deduplicated(_ works: [Artwork]) -> [Artwork] {
         var seen: Set<Int> = []
         return works.filter { seen.insert($0.id).inserted }
+    }
+
+    private func deduplicatedStrings(_ items: [String]) -> [String] {
+        var seen: Set<String> = []
+        return items
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }

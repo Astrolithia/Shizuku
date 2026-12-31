@@ -9,6 +9,10 @@ struct ArtworkDetail: View {
 
     @State private var currentPage = 0
     @State private var viewerPresentation: ViewerRequest?
+    @State private var showCommentsSheet = false
+    @State private var showBookmarkEditor = false
+    @State private var pendingArtistRoute: ArtistRoute?
+    @State private var commentCount: Int?
     @State private var related: [Artwork] = []
     @State private var loadingRelated = false
     @State private var expandCaption = false
@@ -46,6 +50,8 @@ struct ArtworkDetail: View {
                     if pages.count > 1 && !work.isUgoira {
                         pagesPreviewStrip
                     }
+
+                    socialActionsRow
 
                     Divider()
 
@@ -88,7 +94,10 @@ struct ArtworkDetail: View {
         .task(id: "\(library.isLiveMode)-\(work.id)") {
             currentPage = 0
             loadingRelated = true
-            related = await library.relatedWorks(for: work)
+            async let relatedTask = library.relatedWorks(for: work)
+            async let commentTask = try? library.loadComments(for: work.id)
+            related = await relatedTask
+            commentCount = await commentTask?.totalComments
             loadingRelated = false
         }
         .background(.canvas).ignoresSafeArea(edges: .top)
@@ -111,6 +120,25 @@ struct ArtworkDetail: View {
         }
         .fullScreenCover(item: $viewerPresentation) { request in
             ArtworkViewerView(work: work, initialPage: request.page)
+        }
+        .sheet(isPresented: $showCommentsSheet, onDismiss: {
+            Task {
+                commentCount = (try? await library.loadComments(for: work.id))?.totalComments
+            }
+        }) {
+            CommentsSheet(work: work) { route in
+                pendingArtistRoute = route
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showBookmarkEditor) {
+            BookmarkEditorSheet(work: work) { message in
+                showToast(message)
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .navigationDestination(item: $pendingArtistRoute) { route in
+            ArtistProfileView(route: route)
         }
         .alert(
             "保存失败",
@@ -180,7 +208,47 @@ struct ArtworkDetail: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            BookmarkButton(work: work)
+            BookmarkButton(work: work) {
+                showBookmarkEditor = true
+            }
+        }
+    }
+
+    private var socialActionsRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                showCommentsSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                    Text(commentCount.map { $0 > 0 ? "评论 (\($0))" : "评论" } ?? "评论")
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(.thinMaterial, in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
+                .contentShape(.rect(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openCommentsButton")
+
+            Button {
+                showBookmarkEditor = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "tag")
+                    Text("收藏标签与可见性")
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(.thinMaterial, in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
+                .contentShape(.rect(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("editBookmarkButton")
         }
     }
 
@@ -404,21 +472,71 @@ private struct ArtistRow: View {
 
     var body: some View {
         let following = library.isFollowing(work)
+        let visibility = library.followVisibility(userID: work.artistID, artistName: work.artist)
         HStack {
-            NavigationLink(value: work.artist) {
+            NavigationLink(value: ArtistRoute(work: work)) {
                 HStack {
                     Avatar(work: work, size: 44)
                     Text(work.artist).font(.headline)
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
-            }.buttonStyle(.plain)
-            Spacer()
-            Button { library.toggleFollowing(work) } label: {
-                Label(following ? "已关注" : "关注", systemImage: following ? "checkmark" : "plus")
-                    .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(.canvas).background(.primary, in: .capsule)
+                .contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityIdentifier("follow")
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openArtistProfile")
+
+            Spacer()
+
+            Button { library.toggleFollowing(work) } label: {
+                Label(
+                    following ? (visibility == .private ? "私密关注" : "已关注") : "关注",
+                    systemImage: following ? (visibility == .private ? "lock.fill" : "checkmark") : "plus"
+                )
+                .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(.canvas).background(.primary, in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("follow")
+            .contextMenu {
+                Button {
+                    Task {
+                        await library.setFollow(
+                            userID: work.artistID,
+                            artistName: work.artist,
+                            followed: true,
+                            visibility: .public
+                        )
+                    }
+                } label: {
+                    Label("公开关注", systemImage: "globe")
+                }
+                Button {
+                    Task {
+                        await library.setFollow(
+                            userID: work.artistID,
+                            artistName: work.artist,
+                            followed: true,
+                            visibility: .private
+                        )
+                    }
+                } label: {
+                    Label("非公开关注（私密）", systemImage: "lock")
+                }
+                if following {
+                    Button(role: .destructive) {
+                        Task {
+                            await library.setFollow(
+                                userID: work.artistID,
+                                artistName: work.artist,
+                                followed: false,
+                                visibility: .public
+                            )
+                        }
+                    } label: {
+                        Label("取消关注", systemImage: "person.badge.minus")
+                    }
+                }
+            }
         }
     }
 }

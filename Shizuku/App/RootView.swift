@@ -63,6 +63,8 @@ private struct ArtworkStack<Root: View>: View {
         NavigationStack {
             root()
                 .navigationDestination(for: Artwork.self) { ArtworkDetail(work: $0) }
+                .navigationDestination(for: ArtistRoute.self) { ArtistProfileView(route: $0) }
+                .navigationDestination(for: UserConnectionRoute.self) { UserConnectionsView(route: $0) }
                 .navigationDestination(for: String.self) { term in
                     ResultsView(term: term)
                 }
