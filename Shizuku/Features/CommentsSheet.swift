@@ -5,7 +5,9 @@ struct CommentsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let work: Artwork
+    var embedded: Bool = false
     var onSelectArtist: ((ArtistRoute) -> Void)?
+    var onCommentCountChanged: ((Int) -> Void)? = nil
 
     @State private var comments: [ArtworkComment] = []
     @State private var totalComments = 0
@@ -24,19 +26,29 @@ struct CommentsSheet: View {
     @State private var postError: String?
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                contentList
-                Divider()
-                composerBar
-            }
-            .background(.canvas)
-            .navigationTitle(totalComments > 0 ? "评论（\(totalComments)）" : "评论")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("closeCommentsSheet")
+        Group {
+            if embedded {
+                VStack(spacing: 0) {
+                    embeddedContentList
+                    Divider()
+                    composerBar
+                }
+            } else {
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        contentList
+                        Divider()
+                        composerBar
+                    }
+                    .background(.canvas)
+                    .navigationTitle(totalComments > 0 ? "评论（\(totalComments)）" : "评论")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { dismiss() }
+                                .accessibilityIdentifier("closeCommentsSheet")
+                        }
+                    }
                 }
             }
         }
@@ -53,6 +65,50 @@ struct CommentsSheet: View {
             Button("好", role: .cancel) { postError = nil }
         } message: {
             Text(postError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var embeddedContentList: some View {
+        if isLoading && comments.isEmpty {
+            ProgressView("正在加载评论…")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
+        } else if let errorMessage, comments.isEmpty {
+            ContentUnavailableView {
+                Label("加载评论失败", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("重试") { Task { await loadComments() } }
+                    .buttonStyle(.glass)
+            }
+            .padding(.vertical, 20)
+        } else if comments.isEmpty {
+            ContentUnavailableView(
+                "还没有评论",
+                systemImage: "bubble.left.and.bubble.right",
+                description: Text("来发表第一条评论吧。")
+            )
+            .padding(.vertical, 24)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(comments.enumerated()), id: \.element.id) { index, item in
+                    commentRow(item, isReply: false)
+                        .onAppear {
+                            if index >= max(comments.count - 3, 0) {
+                                Task { await loadMoreComments() }
+                            }
+                        }
+                }
+
+                if isPaging {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.vertical, 10)
         }
     }
 
@@ -122,7 +178,7 @@ struct CommentsSheet: View {
     private func commentCard(_ item: ArtworkComment, isReply: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Button {
-                dismiss()
+                if !embedded { dismiss() }
                 onSelectArtist?(item.authorRoute)
             } label: {
                 Group {
@@ -277,6 +333,7 @@ struct CommentsSheet: View {
             comments = page.comments
             totalComments = page.totalComments
             nextURL = page.nextURL
+            onCommentCountChanged?(page.totalComments)
         } catch is CancellationError {
             return
         } catch {

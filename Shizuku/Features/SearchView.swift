@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SearchView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
     @State private var query = ""
     @State private var searchMode: SearchMode = .artworks
@@ -11,6 +13,7 @@ struct SearchView: View {
     @State private var directArtist: ArtistRoute?
     @State private var lookingUpArtwork = false
     @State private var lookupError: String?
+    @State private var paneWidth: CGFloat = 0
 
     private let sampleTopics = ["夏天", "樱花", "黄昏", "蓝天", "海边", "星空"]
 
@@ -38,11 +41,14 @@ struct SearchView: View {
 
     var body: some View {
         ScrollView {
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                discoveryLanding
-            } else {
-                activeSearchContent
+            Group {
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    discoveryLanding
+                } else {
+                    activeSearchContent
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
         }
         .task(id: library.isLiveMode) {
             if library.isLiveMode {
@@ -67,7 +73,12 @@ struct SearchView: View {
             prompt: "作品、画师、标签、ID 或链接"
         )
         .onSubmit(of: .search) { library.remember(query) }
-        .sheet(isPresented: $showFilterSheet) {
+        .sheet(
+            isPresented: Binding(
+                get: { horizontalSizeClass != .regular && showFilterSheet },
+                set: { if !$0 { showFilterSheet = false } }
+            )
+        ) {
             SearchFilterSheet(options: $options)
                 .presentationDetents([.medium, .large])
         }
@@ -104,7 +115,16 @@ struct SearchView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
+                let topicColumns = ShizukuGridLayout.trendingTopicColumns(
+                    paneWidth: paneWidth > 0 ? paneWidth : (horizontalSizeClass == .regular ? 860 : 390),
+                    isRegularWidth: horizontalSizeClass == .regular,
+                    isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                )
+                let sideInset: CGFloat = horizontalSizeClass == .regular ? 24 : 18
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: topicColumns),
+                    spacing: 12
+                ) {
                     ForEach(displayedTopics) { topic in
                         Button { select(topic.tag) } label: {
                             Color.clear.aspectRatio(2.2, contentMode: .fit)
@@ -119,7 +139,7 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("tag-\(topic.tag)")
                     }
-                }.padding(.horizontal, 18)
+                }.padding(.horizontal, sideInset)
             }
 
             if !artists.isEmpty {
@@ -161,7 +181,12 @@ struct SearchView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .frame(maxWidth: horizontalSizeClass == .regular ? 360 : .infinity)
                 .accessibilityIdentifier("searchModePicker")
+
+                if horizontalSizeClass == .regular {
+                    Spacer(minLength: 8)
+                }
 
                 if searchMode == .artworks {
                     Button {
@@ -186,9 +211,18 @@ struct SearchView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("openSearchFilterButton")
+                    .popover(
+                        isPresented: Binding(
+                            get: { horizontalSizeClass == .regular && showFilterSheet },
+                            set: { if !$0 { showFilterSheet = false } }
+                        )
+                    ) {
+                        SearchFilterSheet(options: $options)
+                            .frame(width: 390, height: 520)
+                    }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
 
             if searchMode == .artworks && !options.isDefault {
                 activeFilterSummaryStrip
@@ -370,6 +404,7 @@ struct SearchView: View {
 }
 
 struct ResultsView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let term: String
     @State private var options = PixivSearchOptions()
     @State private var showFilterSheet = false
@@ -386,9 +421,23 @@ struct ResultsView: View {
                 Button("筛选", systemImage: "line.3.horizontal.decrease.circle") {
                     showFilterSheet = true
                 }
+                .popover(
+                    isPresented: Binding(
+                        get: { horizontalSizeClass == .regular && showFilterSheet },
+                        set: { if !$0 { showFilterSheet = false } }
+                    )
+                ) {
+                    SearchFilterSheet(options: $options)
+                        .frame(width: 390, height: 520)
+                }
             }
         }
-        .sheet(isPresented: $showFilterSheet) {
+        .sheet(
+            isPresented: Binding(
+                get: { horizontalSizeClass != .regular && showFilterSheet },
+                set: { if !$0 { showFilterSheet = false } }
+            )
+        ) {
             SearchFilterSheet(options: $options)
                 .presentationDetents([.medium, .large])
         }
@@ -524,6 +573,8 @@ private struct SearchGrid: View {
 }
 
 private struct UserSearchList: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
     let term: String
 
@@ -532,6 +583,7 @@ private struct UserSearchList: View {
     @State private var isLoading = false
     @State private var isPaging = false
     @State private var errorMessage: String?
+    @State private var paneWidth: CGFloat = 0
 
     var body: some View {
         Group {
@@ -553,7 +605,15 @@ private struct UserSearchList: View {
                 ContentUnavailableView("未找到相关画师", systemImage: "person.slash")
                     .padding(.vertical, 48)
             } else {
-                LazyVStack(spacing: 12) {
+                let cols = ShizukuGridLayout.cardListColumns(
+                    paneWidth: paneWidth > 0 ? paneWidth : (horizontalSizeClass == .regular ? 860 : 390),
+                    isRegularWidth: horizontalSizeClass == .regular,
+                    isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                )
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: cols),
+                    spacing: 12
+                ) {
                     ForEach(Array(users.enumerated()), id: \.element.id) { index, item in
                         UserPreviewCard(item: item)
                             .onAppear {
@@ -562,13 +622,16 @@ private struct UserSearchList: View {
                                 }
                             }
                     }
-                    if isPaging {
-                        ProgressView()
-                            .padding(.vertical, 10)
-                    }
                 }
-                .padding(.horizontal, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
                 .padding(.bottom, 20)
+
+                if isPaging {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
             }
         }
         .task(id: "\(library.isLiveMode)-\(term)") {
@@ -609,6 +672,8 @@ private struct UserSearchList: View {
 }
 
 private struct NovelSearchList: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
     let term: String
 
@@ -617,6 +682,7 @@ private struct NovelSearchList: View {
     @State private var isLoading = false
     @State private var isPaging = false
     @State private var errorMessage: String?
+    @State private var paneWidth: CGFloat = 0
 
     var body: some View {
         Group {
@@ -638,7 +704,15 @@ private struct NovelSearchList: View {
                 ContentUnavailableView("未找到相关小说", systemImage: "book.closed")
                     .padding(.vertical, 48)
             } else {
-                LazyVStack(spacing: 12) {
+                let cols = ShizukuGridLayout.cardListColumns(
+                    paneWidth: paneWidth > 0 ? paneWidth : (horizontalSizeClass == .regular ? 860 : 390),
+                    isRegularWidth: horizontalSizeClass == .regular,
+                    isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                )
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: cols),
+                    spacing: 12
+                ) {
                     ForEach(Array(novels.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: item) {
                             NovelCard(novel: item)
@@ -651,13 +725,16 @@ private struct NovelSearchList: View {
                             }
                         }
                     }
-                    if isPaging {
-                        ProgressView()
-                            .padding(.vertical, 10)
-                    }
                 }
-                .padding(.horizontal, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
                 .padding(.bottom, 20)
+
+                if isPaging {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
             }
         }
         .task(id: "\(library.isLiveMode)-\(term)") {

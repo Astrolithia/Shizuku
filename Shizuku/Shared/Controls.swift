@@ -34,6 +34,7 @@ struct BookmarkButton: View {
 }
 
 struct Chips: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let labels: [String]
     let selected: String?
     let action: (String) -> Void
@@ -58,7 +59,7 @@ struct Chips: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 18)
         }
         .scrollIndicators(.hidden)
     }
@@ -237,20 +238,54 @@ struct Avatar: View {
 }
 
 struct GridHeading: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let title: String
     @Binding var columns: Int
+    @Binding var regularOverride: Int
+
+    init(title: String, columns: Binding<Int>, regularOverride: Binding<Int> = .constant(0)) {
+        self.title = title
+        _columns = columns
+        _regularOverride = regularOverride
+    }
 
     var body: some View {
         HStack {
-            Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(title)
+                .font(horizontalSizeClass == .regular ? .title2.bold() : .title3.bold())
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button("切换列数", systemImage: columns == 3 ? "square.grid.3x3" : "square.grid.2x2") {
-                columns = columns == 3 ? 2 : 3
+            if horizontalSizeClass == .regular {
+                Menu {
+                    Picker("列数密度", selection: $regularOverride) {
+                        Text("自动适应宽度").tag(0)
+                        Text("3 列").tag(3)
+                        Text("4 列").tag(4)
+                        Text("5 列").tag(5)
+                    }
+                } label: {
+                    Label(
+                        regularOverride == 0 ? "自动列数" : "\(regularOverride) 列",
+                        systemImage: "square.grid.3x2"
+                    )
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                }
+                .tint(.primary)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("regularGridColumnsMenu")
+            } else {
+                Button("切换列数", systemImage: columns == 3 ? "square.grid.3x3" : "square.grid.2x2") {
+                    columns = columns == 3 ? 2 : 3
+                }
+                .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
             }
-            .labelStyle(.iconOnly).foregroundStyle(.secondary)
-            .frame(width: 44, height: 44)
         }
-        .padding(.leading, 18).padding(.trailing, 6)
+        .padding(.leading, horizontalSizeClass == .regular ? 24 : 18)
+        .padding(.trailing, horizontalSizeClass == .regular ? 24 : 6)
     }
 }
 

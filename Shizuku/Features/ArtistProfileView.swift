@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ArtistProfileView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
 
     let route: ArtistRoute
@@ -15,6 +17,11 @@ struct ArtistProfileView: View {
     @State private var profileError: String?
     @State private var worksError: String?
     @State private var expandBio = false
+    @State private var paneWidth: CGFloat = 0
+
+    private var usesWideDossierLayout: Bool {
+        horizontalSizeClass == .regular && paneWidth >= 820 && !dynamicTypeSize.isAccessibilitySize
+    }
 
     private var currentWorks: [Artwork] {
         worksByType[selectedType] ?? []
@@ -33,35 +40,76 @@ struct ArtistProfileView: View {
             VStack(spacing: 0) {
                 headerBanner
 
-                VStack(alignment: .leading, spacing: 16) {
-                    identityRow
-                    statsBar
+                if usesWideDossierLayout {
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            wideIdentityHeader
+                            statsBar
 
-                    if let bio = profile?.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        bioSection(bio)
-                    }
+                            if let bio = profile?.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                bioSection(bio)
+                            }
 
-                    if let profile, !infoBadges(for: profile).isEmpty {
-                        infoBadgesStrip(for: profile)
-                    }
-
-                    Picker("作品类型", selection: $selectedType) {
-                        ForEach(ArtistWorkType.allCases) { type in
-                            Text(workTypeTitle(type)).tag(type)
+                            if let profile, !infoBadges(for: profile).isEmpty {
+                                infoBadgesStrip(for: profile)
+                            }
                         }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("artistWorkTypePicker")
-                }
-                .padding(20)
-                .background(.regularMaterial, in: .rect(cornerRadius: 26))
-                .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
-                .padding(.top, -28)
+                        .padding(20)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 24))
+                        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.quaternary) }
+                        .frame(width: 332)
 
-                worksContent
-                    .padding(.top, 14)
-                    .padding(.bottom, 24)
+                        VStack(alignment: .leading, spacing: 14) {
+                            Picker("作品类型", selection: $selectedType) {
+                                ForEach(ArtistWorkType.allCases) { type in
+                                    Text(workTypeTitle(type)).tag(type)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 320)
+                            .padding(.horizontal, 20)
+                            .accessibilityIdentifier("artistWorkTypePicker")
+
+                            worksContent
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.leading, 24)
+                    .padding(.trailing, 8)
+                    .padding(.top, -28)
+                    .padding(.bottom, 28)
+                } else {
+                    VStack(alignment: .leading, spacing: 16) {
+                        identityRow
+                        statsBar
+
+                        if let bio = profile?.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            bioSection(bio)
+                        }
+
+                        if let profile, !infoBadges(for: profile).isEmpty {
+                            infoBadgesStrip(for: profile)
+                        }
+
+                        Picker("作品类型", selection: $selectedType) {
+                            ForEach(ArtistWorkType.allCases) { type in
+                                Text(workTypeTitle(type)).tag(type)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("artistWorkTypePicker")
+                    }
+                    .padding(20)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 26))
+                    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
+                    .padding(.top, -28)
+
+                    worksContent
+                        .padding(.top, 14)
+                        .padding(.bottom, 24)
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
         }
         .background(.canvas)
         .ignoresSafeArea(edges: .top)
@@ -93,8 +141,9 @@ struct ArtistProfileView: View {
                     )
                 }
             }
-            .frame(height: 220)
+            .frame(height: horizontalSizeClass == .regular ? 240 : 220)
             .clipped()
+            .backgroundExtensionEffect()
 
             LinearGradient(
                 colors: [.clear, .canvas.opacity(0.85)],
@@ -104,6 +153,31 @@ struct ArtistProfileView: View {
             .frame(height: 110)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var wideIdentityHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
+                avatarView
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(profile?.name ?? route.name)
+                        .font(.title2.bold())
+                        .lineLimit(2)
+                        .accessibilityIdentifier("artistProfileName")
+
+                    if let account = profile?.account, !account.isEmpty {
+                        Text("@\(account)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            followControls
+        }
     }
 
     private var identityRow: some View {

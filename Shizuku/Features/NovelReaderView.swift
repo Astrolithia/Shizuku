@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct NovelReaderView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
 
     let initialNovel: NovelItem
@@ -20,6 +22,7 @@ struct NovelReaderView: View {
     @AppStorage("novel.reader.fontSize") private var fontSize: Double = 18
     @AppStorage("novel.reader.lineSpacing") private var lineSpacing: Double = 9
     @AppStorage("novel.reader.theme") private var themeRaw: String = NovelReaderTheme.system.rawValue
+    @AppStorage("novel.reader.columns") private var columnModeRaw: String = NovelColumnMode.automatic.rawValue
 
     init(novel: NovelItem) {
         self.initialNovel = novel
@@ -28,6 +31,10 @@ struct NovelReaderView: View {
 
     private var theme: NovelReaderTheme {
         NovelReaderTheme(rawValue: themeRaw) ?? .system
+    }
+
+    private var columnMode: NovelColumnMode {
+        NovelColumnMode(rawValue: columnModeRaw) ?? .automatic
     }
 
     private var pageCount: Int {
@@ -69,56 +76,102 @@ struct NovelReaderView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Color.clear.frame(height: 1).id("reader-top")
+        GeometryReader { viewport in
+            let bookLayout = ShizukuNovelBookLayout(
+                viewport: viewport.size,
+                preferred: columnMode,
+                fontSize: fontSize,
+                isRegularWidth: horizontalSizeClass == .regular,
+                isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+            )
 
-                    novelHeader
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Color.clear.frame(height: 1).id("reader-top")
 
-                    Divider()
-
-                    if isLoading && document == nil {
-                        ProgressView("正在加载小说正文…")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 72)
-                    } else if let errorMessage, document == nil {
-                        ContentUnavailableView {
-                            Label("正文加载失败", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text(errorMessage)
-                        } actions: {
-                            Button("重试") { Task { await loadNovel(activeNovel) } }
-                                .buttonStyle(.glass)
+                        if bookLayout.columns == 2 {
+                            HStack {
+                                Text(activeNovel.series?.title ?? activeNovel.title)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(activeNovel.authorName)
+                                    .lineLimit(1)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 48)
-                    } else if let document {
-                        let blocks = document.pages.indices.contains(safePageIndex) ? document.pages[safePageIndex] : []
-                        VStack(alignment: .leading, spacing: 16) {
-                            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                                renderBlock(block) { targetPage in
-                                    goToPage(targetPage - 1, scrollProxy: proxy)
+
+                        novelHeader
+
+                        Divider()
+
+                        if isLoading && document == nil {
+                            ProgressView("正在加载小说正文…")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 72)
+                        } else if let errorMessage, document == nil {
+                            ContentUnavailableView {
+                                Label("正文加载失败", systemImage: "exclamationmark.triangle")
+                            } description: {
+                                Text(errorMessage)
+                            } actions: {
+                                Button("重试") { Task { await loadNovel(activeNovel) } }
+                                    .buttonStyle(.glass)
+                            }
+                            .padding(.vertical, 48)
+                        } else if let document {
+                            let blocks = document.pages.indices.contains(safePageIndex) ? document.pages[safePageIndex] : []
+                            if bookLayout.columns == 2 && blocks.count > 1 {
+                                let split = splitBlocksIntoTwoColumns(blocks)
+                                HStack(alignment: .top, spacing: bookLayout.columnGap) {
+                                    VStack(alignment: .leading, spacing: 16) {
+                                        ForEach(Array(split.left.enumerated()), id: \.offset) { _, block in
+                                            renderBlock(block) { targetPage in
+                                                goToPage(targetPage - 1, scrollProxy: proxy)
+                                            }
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    VStack(alignment: .leading, spacing: 16) {
+                                        ForEach(Array(split.right.enumerated()), id: \.offset) { _, block in
+                                            renderBlock(block) { targetPage in
+                                                goToPage(targetPage - 1, scrollProxy: proxy)
+                                            }
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                .accessibilityIdentifier("novelReaderBody")
+                            } else {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                                        renderBlock(block) { targetPage in
+                                            goToPage(targetPage - 1, scrollProxy: proxy)
+                                        }
+                                    }
+                                }
+                                .accessibilityIdentifier("novelReaderBody")
+                            }
+
+                            if pageCount > 1 {
+                                pageNavigationBar(scrollProxy: proxy)
+                                    .padding(.top, 12)
+                            }
+
+                            if previousChapter != nil || nextChapter != nil {
+                                chapterNavigationBar(scrollProxy: proxy)
+                                    .padding(.top, 8)
                             }
                         }
-                        .accessibilityIdentifier("novelReaderBody")
-
-                        if pageCount > 1 {
-                            pageNavigationBar(scrollProxy: proxy)
-                                .padding(.top, 12)
-                        }
-
-                        if previousChapter != nil || nextChapter != nil {
-                            chapterNavigationBar(scrollProxy: proxy)
-                                .padding(.top, 8)
-                        }
                     }
+                    .padding(.horizontal, bookLayout.outerHorizontalPadding)
+                    .padding(.vertical, horizontalSizeClass == .regular ? 24 : 16)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .background(readerBackground)
+                .foregroundStyle(readerForeground)
             }
-            .background(readerBackground)
-            .foregroundStyle(readerForeground)
         }
         .navigationTitle(activeNovel.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -131,12 +184,43 @@ struct NovelReaderView: View {
                         showSeriesSheet = true
                     }
                     .accessibilityIdentifier("novelSeriesTOCButton")
+                    .popover(
+                        isPresented: Binding(
+                            get: { horizontalSizeClass == .regular && showSeriesSheet },
+                            set: { if !$0 { showSeriesSheet = false } }
+                        )
+                    ) {
+                        NovelSeriesTOCSheet(
+                            seriesTitle: activeNovel.series?.title ?? "系列目录",
+                            chapters: seriesChapters,
+                            currentNovelID: activeNovel.id
+                        ) { chosen in
+                            activeNovel = chosen
+                            showSeriesSheet = false
+                        }
+                        .frame(width: 360, height: 460)
+                    }
                 }
 
                 Button("排版设置", systemImage: "textformat.size") {
                     showTypographySheet = true
                 }
                 .accessibilityIdentifier("novelTypographyButton")
+                .popover(
+                    isPresented: Binding(
+                        get: { horizontalSizeClass == .regular && showTypographySheet },
+                        set: { if !$0 { showTypographySheet = false } }
+                    )
+                ) {
+                    NovelTypographySheet(
+                        fontSize: $fontSize,
+                        lineSpacing: $lineSpacing,
+                        themeRaw: $themeRaw,
+                        columnModeRaw: $columnModeRaw,
+                        showsColumnPicker: true
+                    )
+                    .frame(width: 360, height: 390)
+                }
 
                 Button {
                     library.toggleNovelBookmark(activeNovel)
@@ -152,15 +236,27 @@ struct NovelReaderView: View {
                 }
             }
         }
-        .sheet(isPresented: $showTypographySheet) {
+        .sheet(
+            isPresented: Binding(
+                get: { horizontalSizeClass != .regular && showTypographySheet },
+                set: { if !$0 { showTypographySheet = false } }
+            )
+        ) {
             NovelTypographySheet(
                 fontSize: $fontSize,
                 lineSpacing: $lineSpacing,
-                themeRaw: $themeRaw
+                themeRaw: $themeRaw,
+                columnModeRaw: $columnModeRaw,
+                showsColumnPicker: false
             )
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showSeriesSheet) {
+        .sheet(
+            isPresented: Binding(
+                get: { horizontalSizeClass != .regular && showSeriesSheet },
+                set: { if !$0 { showSeriesSheet = false } }
+            )
+        ) {
             NovelSeriesTOCSheet(
                 seriesTitle: activeNovel.series?.title ?? "系列目录",
                 chapters: seriesChapters,
@@ -404,6 +500,35 @@ struct NovelReaderView: View {
         }
     }
 
+    private func splitBlocksIntoTwoColumns(
+        _ blocks: [NovelDocument.Block]
+    ) -> (left: [NovelDocument.Block], right: [NovelDocument.Block]) {
+        func weight(of block: NovelDocument.Block) -> Int {
+            switch block {
+            case let .chapter(title): max(40, title.count * 2)
+            case let .text(attributed): max(30, attributed.characters.count)
+            case .jump: 40
+            case .image: 260
+            }
+        }
+
+        let total = blocks.reduce(0) { $0 + weight(of: $1) }
+        var accumulated = 0
+        var splitIndex = max(1, blocks.count / 2)
+        for (idx, block) in blocks.enumerated() {
+            accumulated += weight(of: block)
+            if accumulated >= total / 2 && idx + 1 < blocks.count {
+                splitIndex = idx + 1
+                break
+            }
+        }
+        // Never leave a chapter heading orphaned alone in the left column.
+        if splitIndex == 1, blocks.count >= 3, case .chapter = blocks[0] {
+            splitIndex = 2
+        }
+        return (Array(blocks[..<splitIndex]), Array(blocks[splitIndex...]))
+    }
+
     @MainActor
     private func openEmbeddedArtwork(id: Int) async {
         do {
@@ -421,6 +546,8 @@ private struct NovelTypographySheet: View {
     @Binding var fontSize: Double
     @Binding var lineSpacing: Double
     @Binding var themeRaw: String
+    @Binding var columnModeRaw: String
+    var showsColumnPicker: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -433,6 +560,18 @@ private struct NovelTypographySheet: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("novelThemePicker")
+                }
+
+                if showsColumnPicker {
+                    Section("iPad 图书分栏") {
+                        Picker("排版栏数", selection: $columnModeRaw) {
+                            ForEach(NovelColumnMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("novelColumnModePicker")
+                    }
                 }
 
                 Section("字号与行距") {

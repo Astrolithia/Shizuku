@@ -1,13 +1,26 @@
 import SwiftUI
 
 struct CollectionView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(Library.self) private var library
     let isActivity: Bool
+    let initialBookmarkTag: String?
     let discover: () -> Void
 
     @State private var followingScope: FollowingFeedScope = .all
     @State private var bookmarkVisibility: PixivVisibility = .public
     @State private var selectedBookmarkTag: String?
+
+    init(
+        isActivity: Bool,
+        initialBookmarkTag: String? = nil,
+        discover: @escaping () -> Void
+    ) {
+        self.isActivity = isActivity
+        self.initialBookmarkTag = initialBookmarkTag
+        self.discover = discover
+        _selectedBookmarkTag = State(initialValue: initialBookmarkTag)
+    }
 
     private var works: [Artwork] {
         if library.isLiveMode {
@@ -111,7 +124,7 @@ struct CollectionView: View {
                 await library.loadBookmarkTags(visibility: newValue, force: true)
             }
         }
-        .navigationTitle(isActivity ? "动态" : "收藏")
+        .navigationTitle(isActivity ? "动态" : (selectedBookmarkTag.map { "#\($0)" } ?? "收藏"))
         .background(.canvas)
         .toolbar {
             if !isActivity {
@@ -127,25 +140,40 @@ struct CollectionView: View {
 
     @ViewBuilder
     private var filterBar: some View {
+        let sidePadding: CGFloat = horizontalSizeClass == .regular ? 24 : 16
         if isActivity {
-            Picker("动态范围", selection: $followingScope) {
-                ForEach(FollowingFeedScope.allCases) { scope in
-                    Text(scope.title).tag(scope)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .accessibilityIdentifier("followingScopePicker")
-        } else {
-            VStack(spacing: 10) {
-                Picker("收藏可见性", selection: $bookmarkVisibility) {
-                    ForEach(PixivVisibility.allCases) { visibility in
-                        Text("\(visibility.title)收藏").tag(visibility)
+            HStack {
+                Picker("动态范围", selection: $followingScope) {
+                    ForEach(FollowingFeedScope.allCases) { scope in
+                        Text(scope.title).tag(scope)
                     }
                 }
                 .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .accessibilityIdentifier("collectionVisibilityPicker")
+                .frame(maxWidth: horizontalSizeClass == .regular ? 360 : .infinity)
+                .accessibilityIdentifier("followingScopePicker")
+
+                if horizontalSizeClass == .regular {
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, sidePadding)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Picker("收藏可见性", selection: $bookmarkVisibility) {
+                        ForEach(PixivVisibility.allCases) { visibility in
+                            Text("\(visibility.title)收藏").tag(visibility)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: horizontalSizeClass == .regular ? 320 : .infinity)
+                    .accessibilityIdentifier("collectionVisibilityPicker")
+
+                    if horizontalSizeClass == .regular {
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, sidePadding)
 
                 if !displayedBookmarkTags.isEmpty {
                     ScrollView(.horizontal) {
@@ -163,7 +191,7 @@ struct CollectionView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, sidePadding)
                     }
                     .scrollIndicators(.hidden)
                 }

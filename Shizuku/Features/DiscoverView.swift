@@ -1,17 +1,35 @@
 import SwiftUI
 
 struct DiscoverView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
-    @State private var selected: DiscoverFeedKind = .recommended
+    @State private var selected: DiscoverFeedKind
     @State private var selectedTag: String?
     @State private var tagWorks: [Artwork] = []
     @State private var tagLoading = false
     @State private var tagError: String?
     @State private var index = 0
+    @State private var paneWidth: CGFloat = 0
     @AppStorage("grid.columns") private var columns = ArtworkGrid.defaultColumns
+    @AppStorage("grid.regular.columns") private var regularColumnsOverride = 0
 
     let onOpenAccount: () -> Void
     let onOpenSettings: () -> Void
+
+    init(
+        initialFeed: DiscoverFeedKind = .recommended,
+        onOpenAccount: @escaping () -> Void,
+        onOpenSettings: @escaping () -> Void
+    ) {
+        _selected = State(initialValue: initialFeed)
+        self.onOpenAccount = onOpenAccount
+        self.onOpenSettings = onOpenSettings
+    }
+
+    private var horizontalInset: CGFloat {
+        horizontalSizeClass == .regular ? 24 : 18
+    }
 
     private let categories: [DiscoverFeedKind] = [
         .recommended, .illustration, .manga, .novel, .spotlight, .latest
@@ -78,6 +96,10 @@ struct DiscoverView: View {
                             set: { index = $0 }
                         ),
                         isLiveMode: library.isLiveMode,
+                        isWideHero: ShizukuGridLayout.usesWideHero(
+                            paneWidth: paneWidth,
+                            isRegularWidth: horizontalSizeClass == .regular
+                        ),
                         onRefresh: {
                             Task { await refreshActiveSection() }
                         },
@@ -106,6 +128,7 @@ struct DiscoverView: View {
 
                 footerView
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
         }
         .refreshable {
             await refreshActiveSection()
@@ -177,10 +200,11 @@ struct DiscoverView: View {
                     )
                     .padding(.vertical, 28)
                 } else {
-                    GridHeading(title: "漫画", columns: $columns)
+                    GridHeading(title: "漫画", columns: $columns, regularOverride: $regularColumnsOverride)
                     ArtworkGrid(
                         works: gridEntries,
                         columns: columns,
+                        regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil,
                         isLoadingMore: library.discoverPaging.contains(.manga),
                         onLoadMore: library.isLiveMode ? {
                             Task { await library.loadMoreDiscover(.manga) }
@@ -203,11 +227,13 @@ struct DiscoverView: View {
 
             GridHeading(
                 title: selected == .recommended ? "为你推荐" : selected.rawValue,
-                columns: $columns
+                columns: $columns,
+                regularOverride: $regularColumnsOverride
             )
             ArtworkGrid(
                 works: gridEntries,
                 columns: columns,
+                regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil,
                 isLoadingMore: library.discoverPaging.contains(selected),
                 onLoadMore: library.isLiveMode ? {
                     Task { await library.loadMoreDiscover(selected) }
@@ -265,7 +291,7 @@ struct DiscoverView: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, horizontalInset)
         }
         .scrollIndicators(.hidden)
     }
@@ -315,46 +341,91 @@ struct DiscoverView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("openRecommendedArtists")
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, horizontalInset)
 
                 ScrollView(.horizontal) {
                     HStack(spacing: 12) {
                         ForEach(artists.prefix(10)) { item in
                             NavigationLink(value: item.route) {
-                                VStack(spacing: 6) {
-                                    Group {
-                                        if let avatar = item.avatar {
-                                            CroppedImage(media: avatar)
-                                        } else {
-                                            Circle()
-                                                .fill(.quaternary)
-                                                .overlay {
-                                                    Text(String(item.name.prefix(1)))
-                                                        .font(.headline)
-                                                        .foregroundStyle(.secondary)
+                                if horizontalSizeClass == .regular && !item.works.isEmpty {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack(spacing: 8) {
+                                            Group {
+                                                if let avatar = item.avatar {
+                                                    CroppedImage(media: avatar)
+                                                } else {
+                                                    Circle()
+                                                        .fill(.quaternary)
+                                                        .overlay {
+                                                            Text(String(item.name.prefix(1)))
+                                                                .font(.subheadline.bold())
+                                                                .foregroundStyle(.secondary)
+                                                        }
                                                 }
+                                            }
+                                            .frame(width: 34, height: 34)
+                                            .clipShape(.circle)
+                                            .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
+
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(item.name)
+                                                    .font(.subheadline.bold())
+                                                    .lineLimit(1)
+                                                Text("\(item.works.count) 精选")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+
+                                        HStack(spacing: 5) {
+                                            ForEach(item.works.prefix(2)) { preview in
+                                                CroppedImage(media: preview.media)
+                                                    .frame(height: 62)
+                                                    .clipShape(.rect(cornerRadius: 8))
+                                            }
                                         }
                                     }
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(.circle)
-                                    .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
+                                    .frame(width: 192, alignment: .leading)
+                                    .padding(9)
+                                    .background(.thinMaterial, in: .rect(cornerRadius: 16))
+                                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 0.5) }
+                                    .contentShape(.rect(cornerRadius: 16))
+                                } else {
+                                    VStack(spacing: 6) {
+                                        Group {
+                                            if let avatar = item.avatar {
+                                                CroppedImage(media: avatar)
+                                            } else {
+                                                Circle()
+                                                    .fill(.quaternary)
+                                                    .overlay {
+                                                        Text(String(item.name.prefix(1)))
+                                                            .font(.headline)
+                                                            .foregroundStyle(.secondary)
+                                                    }
+                                            }
+                                        }
+                                        .frame(width: 56, height: 56)
+                                        .clipShape(.circle)
+                                        .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
 
-                                    Text(item.name)
-                                        .font(.caption.bold())
-                                        .lineLimit(1)
-                                        .frame(width: 68)
+                                        Text(item.name)
+                                            .font(.caption.bold())
+                                            .lineLimit(1)
+                                            .frame(width: 68)
+                                    }
+                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 6)
+                                    .background(.thinMaterial, in: .rect(cornerRadius: 14))
+                                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.5) }
+                                    .contentShape(.rect(cornerRadius: 14))
                                 }
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 6)
-                                .background(.thinMaterial, in: .rect(cornerRadius: 14))
-                                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.5) }
-                                .contentShape(.rect(cornerRadius: 14))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("recommendedArtist-\(item.id)")
                         }
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, horizontalInset)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -436,7 +507,15 @@ struct DiscoverView: View {
                 ContentUnavailableView("暂无特辑文章", systemImage: "newspaper")
                     .padding(.vertical, 40)
             } else {
-                LazyVStack(spacing: 14) {
+                let gridCols = ShizukuGridLayout.cardListColumns(
+                    paneWidth: paneWidth > 0 ? paneWidth : (horizontalSizeClass == .regular ? 860 : 390),
+                    isRegularWidth: horizontalSizeClass == .regular,
+                    isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                )
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: gridCols),
+                    spacing: 14
+                ) {
                     ForEach(Array(articles.enumerated()), id: \.element.id) { idx, article in
                         NavigationLink(value: article) {
                             SpotlightArticleCard(article: article)
@@ -449,13 +528,14 @@ struct DiscoverView: View {
                             }
                         }
                     }
-
-                    if library.isLiveMode && library.spotlightPaging {
-                        ProgressView()
-                            .padding(.vertical, 10)
-                    }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, horizontalInset)
+
+                if library.isLiveMode && library.spotlightPaging {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
             }
         }
     }
@@ -635,12 +715,148 @@ private struct FeaturedArtwork: View {
     let works: [Artwork]
     @Binding var index: Int
     let isLiveMode: Bool
+    let isWideHero: Bool
     let onRefresh: () -> Void
     let onOpenAccount: () -> Void
     let onOpenSettings: () -> Void
 
     var body: some View {
         let work = works[index]
+        Group {
+            if isWideHero {
+                wideHeroBody(work: work)
+            } else {
+                compactHeroBody(work: work)
+            }
+        }
+        .background {
+            CroppedImage(media: work.media)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: isWideHero ? 0.22 : 0.32),
+                            .init(color: Color.canvas.opacity(0.83), location: 0.62),
+                            .init(color: Color.canvas, location: isWideHero ? 0.94 : 0.87)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .backgroundExtensionEffect()
+        }
+        .contentShape(.rect)
+        .artworkImageContextMenu(work: work)
+    }
+
+    private func wideHeroBody(work: Artwork) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Spacer()
+                DiscoverTopControls(
+                    isSignedIn: isLiveMode,
+                    onRefresh: onRefresh,
+                    onOpenAccount: onOpenAccount,
+                    onOpenSettings: onOpenSettings
+                )
+            }
+
+            Spacer(minLength: 32)
+
+            HStack(alignment: .bottom, spacing: 28) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(isLiveMode ? "Pixiv 推荐 · 插画" : "今日推荐 · 插画", systemImage: "circle.fill")
+                        .font(.footnote.weight(.medium))
+                        .labelStyle(SpotLabel())
+
+                    Text(work.title)
+                        .font(.largeTitle.bold())
+                        .lineLimit(2)
+
+                    HStack(spacing: 8) {
+                        Avatar(work: work, size: 26)
+                        Text(work.artist).fontWeight(.semibold)
+                        if !work.date.isEmpty {
+                            Text("·  \(work.date)").foregroundStyle(.secondary)
+                        }
+                        if work.pageCount > 1 {
+                            Text("·  \(work.pageCount)P").foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.subheadline)
+
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            NavigationLink(value: work) {
+                                Label("查看作品", systemImage: "arrow.up.left.and.arrow.down.right")
+                                    .font(.headline)
+                                    .frame(maxWidth: 220, minHeight: 48)
+                                    .foregroundStyle(.canvas)
+                                    .background(.primary, in: .capsule)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("openFeatured")
+
+                            BookmarkButton(work: work)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(alignment: .bottom, spacing: 12) {
+                    if works.count > 1 {
+                        VStack(spacing: 6) {
+                            ForEach(works.indices.prefix(3), id: \.self) { i in
+                                Button { index = i } label: {
+                                    CroppedImage(media: works[i].media)
+                                        .frame(width: 36, height: 48)
+                                        .clipShape(.rect(cornerRadius: 7))
+                                        .padding(2)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 9)
+                                                .stroke(.primary, lineWidth: i == index ? 2 : 0)
+                                        }
+                                        .frame(minWidth: 44, minHeight: 52)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(works[i].title)
+                            }
+                        }
+                    }
+
+                    NavigationLink(value: work) {
+                        CroppedImage(media: work.media)
+                            .frame(width: 144, height: 192)
+                            .clipShape(.rect(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if work.pageCount > 1 {
+                                    Text("\(work.pageCount)P")
+                                        .font(.caption2.bold()).monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7).padding(.vertical, 3)
+                                        .background(.black.opacity(0.55), in: .capsule)
+                                        .padding(8)
+                                }
+                            }
+                            .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("预览 \(work.title)")
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 30)
+        .padding(.bottom, 16)
+        .frame(minHeight: 356)
+    }
+
+    private func compactHeroBody(work: Artwork) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Spacer()
@@ -694,22 +910,6 @@ private struct FeaturedArtwork: View {
         }
         .padding(.horizontal, 18).padding(.top, 64).padding(.bottom, 8)
         .frame(minHeight: 398)
-        .background {
-            CroppedImage(media: work.media)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.32),
-                            .init(color: Color.canvas.opacity(0.83), location: 0.62),
-                            .init(color: Color.canvas, location: 0.87)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-        }
-        .contentShape(.rect)
-        .artworkImageContextMenu(work: work)
     }
 }
 

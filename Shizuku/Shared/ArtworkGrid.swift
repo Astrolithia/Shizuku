@@ -4,9 +4,13 @@ struct ArtworkGrid: View {
     static let defaultColumns = 2
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AppSettings.self) private var settings
+
     let works: [Artwork]
     var columns = Self.defaultColumns
+    var adaptiveRegularColumns = true
+    var regularColumnOverride: Int? = nil
     var firstRank: Int?
     var isLoadingMore = false
     var onLoadMore: (() -> Void)?
@@ -14,20 +18,36 @@ struct ArtworkGrid: View {
     @State private var gridWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .footnote) private var captionHeight: CGFloat = 31
 
+    private var resolvedLayout: ShizukuGridLayout {
+        let effectiveRegular = adaptiveRegularColumns && horizontalSizeClass == .regular
+        let measuredWidth = gridWidth > 0 ? gridWidth : (effectiveRegular ? 900 : 390)
+        return ShizukuGridLayout(
+            paneWidth: measuredWidth,
+            isRegularWidth: effectiveRegular,
+            compactColumns: columns,
+            regularColumnOverride: regularColumnOverride,
+            isAccessibilitySize: typeSize.isAccessibilitySize
+        )
+    }
+
     var body: some View {
         let displayed = settings.visibleWorks(from: works)
-        let count = typeSize.isAccessibilitySize ? 1 : max(1, columns)
-        let columnWidth = (gridWidth - CGFloat(count - 1) * 6) / CGFloat(count)
+        let layout = resolvedLayout
+        let count = layout.columns
+        let contentWidth = max(1, gridWidth > 0 ? gridWidth : (horizontalSizeClass == .regular ? 860 : 360))
+        let columnWidth = (contentWidth - CGFloat(count - 1) * layout.columnSpacing) / CGFloat(count)
         let lanes = ArtworkWaterfall.distribute(
-            displayed, columns: count, imageWidth: max(1, columnWidth - 6),
+            displayed,
+            columns: count,
+            imageWidth: max(1, columnWidth - 6),
             // Two text lines, padding, and the gap to the next card.
-            overhead: captionHeight + 16 + 10
+            overhead: captionHeight + 16 + layout.rowSpacing
         )
 
         VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: layout.columnSpacing) {
                 ForEach(lanes.indices, id: \.self) { column in
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: layout.rowSpacing) {
                         ForEach(lanes[column]) { item in
                             card(item, total: displayed.count)
                         }
@@ -36,7 +56,7 @@ struct ArtworkGrid: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-            .padding(.horizontal, 15)
+            .padding(.horizontal, layout.horizontalPadding)
 
             if isLoadingMore {
                 ProgressView()

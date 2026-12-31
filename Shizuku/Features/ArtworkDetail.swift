@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct ArtworkDetail: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(LocalRecordsStore.self) private var records
@@ -18,6 +20,15 @@ struct ArtworkDetail: View {
     @State private var related: [Artwork] = []
     @State private var loadingRelated = false
     @State private var expandCaption = false
+    @State private var inspectorTab: InspectorTab = .related
+    @State private var useVerticalStrip = false
+
+    private enum InspectorTab: String, CaseIterable, Identifiable {
+        case related = "相关作品"
+        case comments = "评论"
+
+        var id: String { rawValue }
+    }
 
     private struct ViewerRequest: Identifiable {
         let id = UUID()
@@ -33,53 +44,24 @@ struct ArtworkDetail: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: -26) {
-                heroMediaSection
+        GeometryReader { proxy in
+            let isSplit = ShizukuGridLayout.usesSplitDetail(
+                paneWidth: proxy.size.width,
+                isRegularWidth: horizontalSizeClass == .regular,
+                isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+            )
 
-                VStack(alignment: .leading, spacing: 16) {
-                    headerSection
-                    badgesSection
-                    ArtistRow(work: work)
-
-                    if let parsedCaption {
-                        captionSection(parsedCaption)
-                    }
-
-                    if pages.count > 1 && !work.isUgoira {
-                        pagesPreviewStrip
-                    }
-
-                    socialActionsRow
-
-                    Divider()
-
-                    if !work.tags.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 22) {
-                                ForEach(work.tags, id: \.self) { tag in
-                                    NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
-                                }
-                            }.frame(minHeight: 44)
-                        }.scrollIndicators(.hidden)
-                    }
-
-                    Text("相关作品").font(.title3.bold())
+            Group {
+                if isSplit {
+                    splitDetailLayout(totalWidth: proxy.size.width)
+                } else {
+                    compactDetailLayout
                 }
-                .padding(20)
-                .background(.regularMaterial, in: .rect(cornerRadius: 26))
-                .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
-            }
-
-            if loadingRelated && related.isEmpty {
-                ProgressView()
-                    .padding(.vertical, 32)
-            } else if !related.isEmpty {
-                ArtworkGrid(works: related)
             }
         }
         .task(id: "\(library.isLiveMode)-\(work.id)") {
             currentPage = 0
+            inspectorTab = .related
             records.recordVisit(work)
             loadingRelated = true
             async let relatedTask = library.relatedWorks(for: work)
@@ -146,6 +128,296 @@ struct ArtworkDetail: View {
         }
         .navigationDestination(item: $pendingArtistRoute) { route in
             ArtistProfileView(route: route)
+        }
+    }
+
+    private var compactDetailLayout: some View {
+        ScrollView {
+            VStack(spacing: -26) {
+                heroMediaSection
+
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    badgesSection
+                    ArtistRow(work: work)
+
+                    if let parsedCaption {
+                        captionSection(parsedCaption)
+                    }
+
+                    if pages.count > 1 && !work.isUgoira {
+                        pagesPreviewStrip
+                    }
+
+                    socialActionsRow
+
+                    Divider()
+
+                    if !work.tags.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 22) {
+                                ForEach(work.tags, id: \.self) { tag in
+                                    NavigationLink("#\(tag)", value: tag).font(.subheadline.bold())
+                                }
+                            }.frame(minHeight: 44)
+                        }.scrollIndicators(.hidden)
+                    }
+
+                    Text("相关作品").font(.title3.bold())
+                }
+                .padding(20)
+                .background(.regularMaterial, in: .rect(cornerRadius: 26))
+                .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary) }
+            }
+
+            if loadingRelated && related.isEmpty {
+                ProgressView()
+                    .padding(.vertical, 32)
+            } else if !related.isEmpty {
+                ArtworkGrid(works: related)
+            }
+        }
+    }
+
+    /// iPadOS / wide-window split layout inspired by PixEz (`IllustRowPage`),
+    /// Hanairo's ambient gallery stage, and Shiori's two-column detail dossier.
+    private func splitDetailLayout(totalWidth: CGFloat) -> some View {
+        let inspectorWidth = min(420, max(360, totalWidth * 0.34))
+        let safeIndex = min(currentPage, max(pages.count - 1, 0))
+
+        return HStack(spacing: 0) {
+            ZStack {
+                Color.canvas
+                CroppedImage(media: pages[safeIndex])
+                    .blur(radius: 56)
+                    .opacity(0.20)
+                    .ignoresSafeArea()
+
+                if work.isUgoira {
+                    ScrollView {
+                        UgoiraPlayerView(
+                            work: work,
+                            onSaveFrame: { frameImage in
+                                Task { await saveFrame(frameImage) }
+                            },
+                            onSaveCover: {
+                                Task { await saveCurrentPage() }
+                            }
+                        )
+                        .clipShape(.rect(cornerRadius: 16))
+                        .padding(28)
+                    }
+                    .padding(.top, 52)
+                } else if useVerticalStrip && pages.count > 1 {
+                    ScrollView {
+                        LazyVStack(spacing: 16) {
+                            ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
+                                Button {
+                                    viewerPresentation = ViewerRequest(page: idx)
+                                } label: {
+                                    FullArtworkImage(media: media)
+                                        .clipShape(.rect(cornerRadius: 14))
+                                        .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .artworkImageContextMenu(
+                                    work: work,
+                                    pageIndex: idx,
+                                    showBookmarkAction: false,
+                                    onOpenFullscreen: {
+                                        viewerPresentation = ViewerRequest(page: idx)
+                                    }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 28)
+                        .padding(.top, 72)
+                        .padding(.bottom, 96)
+                    }
+                } else {
+                    Button {
+                        viewerPresentation = ViewerRequest(page: safeIndex)
+                    } label: {
+                        FullArtworkImage(media: pages[safeIndex])
+                            .clipShape(.rect(cornerRadius: 16))
+                            .shadow(color: .black.opacity(0.20), radius: 22, y: 10)
+                            .padding(.horizontal, 28)
+                            .padding(.top, 68)
+                            .padding(.bottom, pages.count > 1 ? 104 : 28)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("全屏查看作品")
+                    .accessibilityIdentifier("detailHeroImage")
+                    .artworkImageContextMenu(
+                        work: work,
+                        pageIndex: safeIndex,
+                        showBookmarkAction: false,
+                        onOpenFullscreen: {
+                            viewerPresentation = ViewerRequest(page: safeIndex)
+                        }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                if pages.count > 1 && !work.isUgoira {
+                    splitStageFilmstrip(safeIndex: safeIndex)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 18)
+                }
+            }
+
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    badgesSection
+                    ArtistRow(work: work)
+
+                    if let parsedCaption {
+                        captionSection(parsedCaption)
+                    }
+
+                    if !work.tags.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 10) {
+                                ForEach(work.tags, id: \.self) { tag in
+                                    NavigationLink("#\(tag)", value: tag)
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(.thinMaterial, in: .capsule)
+                                        .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 0.6) }
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+
+                    Button {
+                        showBookmarkEditor = true
+                    } label: {
+                        Label("编辑收藏标签与可见性", systemImage: "tag")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(.thinMaterial, in: .rect(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
+                            .contentShape(.rect(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("editBookmarkButton")
+
+                    Picker("详情视图", selection: $inspectorTab) {
+                        Text("相关作品").tag(InspectorTab.related)
+                        Text(commentCount.map { $0 > 0 ? "评论 (\($0))" : "评论" } ?? "评论")
+                            .tag(InspectorTab.comments)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("detailInspectorTabPicker")
+
+                    if inspectorTab == .related {
+                        if loadingRelated && related.isEmpty {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 28)
+                        } else if !related.isEmpty {
+                            ArtworkGrid(
+                                works: related,
+                                columns: 2,
+                                adaptiveRegularColumns: false
+                            )
+                            .padding(.horizontal, -15)
+                        } else {
+                            ContentUnavailableView("暂无相关作品", systemImage: "photo.on.rectangle")
+                                .padding(.vertical, 20)
+                        }
+                    } else {
+                        CommentsSheet(
+                            work: work,
+                            embedded: true,
+                            onSelectArtist: { route in
+                                pendingArtistRoute = route
+                            },
+                            onCommentCountChanged: { commentCount = $0 }
+                        )
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 84)
+                .padding(.bottom, 28)
+            }
+            .frame(width: inspectorWidth)
+            .background(.canvas)
+        }
+    }
+
+    private func splitStageFilmstrip(safeIndex: Int) -> some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Text("\(safeIndex + 1) / \(pages.count)")
+                    .font(.caption.bold()).monospacedDigit()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .accessibilityIdentifier("detailPageIndicator")
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(pages.enumerated()), id: \.offset) { idx, media in
+                            Button {
+                                withAnimation(.snappy) {
+                                    currentPage = idx
+                                    useVerticalStrip = false
+                                }
+                            } label: {
+                                CroppedImage(media: media)
+                                    .frame(width: 36, height: 48)
+                                    .clipShape(.rect(cornerRadius: 7))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .stroke(idx == safeIndex && !useVerticalStrip ? Color.primary : Color.clear, lineWidth: 2)
+                                    }
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("第 \(idx + 1) 页")
+                            .accessibilityIdentifier("detailPageThumb-\(idx)")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .frame(maxWidth: 260)
+
+                Divider().frame(height: 28)
+
+                Button {
+                    withAnimation(.snappy) { useVerticalStrip.toggle() }
+                } label: {
+                    Image(systemName: useVerticalStrip ? "rectangle.portrait" : "rectangle.split.1x2")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(useVerticalStrip ? "切换单页浏览" : "切换纵向长图")
+
+                Button {
+                    viewerPresentation = ViewerRequest(page: safeIndex)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("全屏翻页查看")
+                .accessibilityIdentifier("openMultiPageViewer")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
         }
     }
 

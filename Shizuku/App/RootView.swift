@@ -4,18 +4,46 @@ private enum SectionTab: Hashable {
     case discover, ranking, activity, bookmarks, search
 }
 
+private enum SidebarShortcut: Hashable {
+    case spotlight, watchlist, novels, history, downloads
+}
+
+private enum RootSelection: Hashable {
+    case main(SectionTab)
+    case shortcut(SidebarShortcut)
+    case bookmarkTag(String)
+
+    var isShortcut: Bool {
+        if case .shortcut = self { return true }
+        return false
+    }
+
+    var isBookmarkTag: Bool {
+        if case .bookmarkTag = self { return true }
+        return false
+    }
+}
+
 struct RootView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AuthSession.self) private var auth
     @Environment(Library.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(LocalRecordsStore.self) private var records
-    @State private var tab = SectionTab.discover
+    @State private var selection: RootSelection = .main(.discover)
     @State private var showAccountSheet = false
     @State private var showSettingsSheet = false
 
+    private var sidebarBookmarkTags: [BookmarkTagCount] {
+        let tags = library.isLiveMode
+            ? library.bookmarkTags
+            : library.offlineBookmarkTags(visibility: .public)
+        return Array(tags.prefix(12))
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("发现", systemImage: "square.grid.2x2.fill", value: .discover) {
+        TabView(selection: $selection) {
+            Tab("发现", systemImage: "square.grid.2x2.fill", value: RootSelection.main(.discover)) {
                 ArtworkStack {
                     DiscoverView(
                         onOpenAccount: { showAccountSheet = true },
@@ -23,27 +51,163 @@ struct RootView: View {
                     )
                 }
             }
-            Tab("排行", systemImage: "trophy.fill", value: .ranking) {
+
+            Tab("排行", systemImage: "trophy.fill", value: RootSelection.main(.ranking)) {
                 ArtworkStack {
                     RankingView { showAccountSheet = true }
                 }
             }
-            Tab("动态", systemImage: "person.2.fill", value: .activity) {
+
+            Tab("动态", systemImage: "person.2.fill", value: RootSelection.main(.activity)) {
                 ArtworkStack {
-                    CollectionView(isActivity: true) { tab = .discover }
+                    CollectionView(isActivity: true) { selection = .main(.discover) }
                 }
             }
-            Tab("收藏", systemImage: "heart.fill", value: .bookmarks) {
+
+            Tab("收藏", systemImage: "heart.fill", value: RootSelection.main(.bookmarks)) {
                 ArtworkStack {
-                    CollectionView(isActivity: false) { tab = .discover }
+                    CollectionView(isActivity: false) { selection = .main(.discover) }
                 }
             }
-            Tab(value: .search, role: .search) {
+
+            TabSection("探索与资料") {
+                Tab("Pixivision 特辑", systemImage: "newspaper", value: RootSelection.shortcut(.spotlight)) {
+                    ArtworkStack {
+                        DiscoverView(
+                            initialFeed: .spotlight,
+                            onOpenAccount: { showAccountSheet = true },
+                            onOpenSettings: { showSettingsSheet = true }
+                        )
+                    }
+                }
+
+                Tab("漫画追更", systemImage: "books.vertical", value: RootSelection.shortcut(.watchlist)) {
+                    ArtworkStack {
+                        MangaWatchlistView()
+                    }
+                }
+
+                Tab("小说", systemImage: "book.closed", value: RootSelection.shortcut(.novels)) {
+                    ArtworkStack {
+                        StandaloneNovelTabView()
+                    }
+                }
+
+                Tab("浏览历史", systemImage: "clock.arrow.circlepath", value: RootSelection.shortcut(.history)) {
+                    ArtworkStack {
+                        BrowsingHistoryView()
+                    }
+                }
+
+                Tab("下载中心", systemImage: "arrow.down.circle", value: RootSelection.shortcut(.downloads)) {
+                    ArtworkStack {
+                        DownloadCenterView()
+                    }
+                }
+            }
+            .defaultVisibility(.hidden, for: .tabBar)
+            .hidden(horizontalSizeClass == .compact && !selection.isShortcut)
+
+            if !sidebarBookmarkTags.isEmpty {
+                TabSection("收藏标签") {
+                    ForEach(sidebarBookmarkTags) { tag in
+                        Tab("#\(tag.name)", systemImage: "tag", value: RootSelection.bookmarkTag(tag.name)) {
+                            ArtworkStack {
+                                CollectionView(
+                                    isActivity: false,
+                                    initialBookmarkTag: tag.name
+                                ) {
+                                    selection = .main(.discover)
+                                }
+                            }
+                        }
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+                .hidden(horizontalSizeClass == .compact && !selection.isBookmarkTag)
+            }
+
+            Tab(value: RootSelection.main(.search), role: .search) {
                 ArtworkStack { SearchView() }
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabViewSearchActivation(.searchTabSelection)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewSidebarHeader {
+            HStack(spacing: 10) {
+                Image(systemName: "drop.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(settings.accentColor.color)
+                Text("Shizuku · 雫")
+                    .font(.title3.bold())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .tabViewSidebarFooter {
+            VStack(spacing: 8) {
+                Divider()
+                HStack(spacing: 10) {
+                    Button {
+                        showAccountSheet = true
+                    } label: {
+                        HStack(spacing: 9) {
+                            if let account = auth.account, auth.isSignedIn {
+                                Avatar(url: account.avatarURL, fallbackInitial: String(account.name.prefix(1)), size: 32)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(account.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Text("@\(account.account)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            } else {
+                                Image(systemName: "person.crop.circle.badge.plus")
+                                    .font(.title3)
+                                    .foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("登录 Pixiv")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("离线示例模式")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.body)
+                            .frame(width: 34, height: 34)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("设置")
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .onChange(of: sidebarBookmarkTags.map(\.name)) { _, names in
+            if case let .bookmarkTag(tag) = selection, !names.contains(tag) {
+                selection = .main(.bookmarks)
             }
         }
         .task {
             await auth.restore()
+        }
+        .task(id: "\(auth.isSignedIn)-\(horizontalSizeClass == .regular)") {
+            if auth.isSignedIn && horizontalSizeClass == .regular {
+                await library.loadBookmarkTags(visibility: .public)
+            }
         }
         .sheet(isPresented: $showAccountSheet) {
             AccountSheet()
@@ -98,6 +262,18 @@ struct RootView: View {
         } message: {
             Text(records.saveError ?? "")
         }
+    }
+}
+
+private struct StandaloneNovelTabView: View {
+    var body: some View {
+        ScrollView {
+            NovelFeedView()
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+        }
+        .background(.canvas)
+        .navigationTitle("小说")
     }
 }
 

@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct NovelFeedView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(Library.self) private var library
     @State private var feed: NovelFeedKind = .recommended
+    @State private var paneWidth: CGFloat = 0
 
     private var novels: [NovelItem] {
         library.displayedNovels(for: feed)
@@ -72,7 +75,15 @@ struct NovelFeedView: View {
                 )
                 .padding(.vertical, 40)
             } else {
-                LazyVStack(spacing: 12) {
+                let cols = ShizukuGridLayout.cardListColumns(
+                    paneWidth: paneWidth > 0 ? paneWidth : (horizontalSizeClass == .regular ? 860 : 390),
+                    isRegularWidth: horizontalSizeClass == .regular,
+                    isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                )
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: cols),
+                    spacing: 12
+                ) {
                     ForEach(Array(novels.enumerated()), id: \.element.id) { idx, novel in
                         NavigationLink(value: novel) {
                             NovelCard(novel: novel)
@@ -85,13 +96,15 @@ struct NovelFeedView: View {
                             }
                         }
                     }
-
-                    if library.isLiveMode && library.novelPaging.contains(feed) {
-                        ProgressView()
-                            .padding(.vertical, 10)
-                    }
                 }
-                .padding(.horizontal, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
+
+                if library.isLiveMode && library.novelPaging.contains(feed) {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
             }
         }
         .task(id: "\(library.isLiveMode)-\(feed.rawValue)") {
