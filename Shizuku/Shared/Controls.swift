@@ -5,6 +5,171 @@ extension ShapeStyle where Self == Color {
     static var canvas: Color { Color(uiColor: .systemGroupedBackground) }
 }
 
+// MARK: - Native iOS 26 Liquid Glass Controls (Aligned with Shiori)
+
+extension View {
+    func shizukuGlassCapsule(
+        tint: Color? = nil,
+        interactive: Bool = false,
+        prominent: Bool = false
+    ) -> some View {
+        modifier(ShizukuGlassCapsuleModifier(tint: tint, interactive: interactive, prominent: prominent))
+    }
+
+    func shizukuGlassCircle(
+        tint: Color? = nil,
+        interactive: Bool = true
+    ) -> some View {
+        modifier(ShizukuGlassCircleModifier(tint: tint, interactive: interactive))
+    }
+
+    func shizukuGlassPanel(cornerRadius: CGFloat = 20) -> some View {
+        modifier(ShizukuGlassPanelModifier(cornerRadius: cornerRadius))
+    }
+}
+
+private struct ShizukuGlassCapsuleModifier: ViewModifier {
+    let tint: Color?
+    let interactive: Bool
+    let prominent: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var prominentFill: Color {
+        if let tint { return tint }
+        return colorScheme == .dark ? Color.white.opacity(0.92) : Color(red: 0.08, green: 0.08, blue: 0.10)
+    }
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(
+                    Capsule().fill(
+                        prominent ? prominentFill : (tint ?? Color(uiColor: .secondarySystemGroupedBackground))
+                    )
+                )
+                .overlay {
+                    Capsule().strokeBorder(
+                        .primary.opacity(colorSchemeContrast == .increased ? 0.30 : 0.12),
+                        lineWidth: colorSchemeContrast == .increased ? 1.2 : 0.6
+                    )
+                }
+        } else {
+            let glass: Glass = if prominent {
+                interactive ? .regular.tint(prominentFill).interactive() : .regular.tint(prominentFill)
+            } else if let tint {
+                interactive ? .regular.tint(tint).interactive() : .regular.tint(tint)
+            } else {
+                interactive ? .regular.interactive() : .regular
+            }
+            content
+                .glassEffect(glass, in: .capsule)
+                .overlay {
+                    if colorSchemeContrast == .increased {
+                        Capsule().strokeBorder(
+                            prominent ? Color.primary.opacity(0.35) : Color.primary.opacity(0.24),
+                            lineWidth: 1
+                        )
+                    }
+                }
+        }
+    }
+}
+
+private struct ShizukuGlassCircleModifier: ViewModifier {
+    let tint: Color?
+    let interactive: Bool
+
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Circle().fill(tint ?? Color(uiColor: .secondarySystemGroupedBackground)))
+                .overlay {
+                    Circle().strokeBorder(
+                        .primary.opacity(colorSchemeContrast == .increased ? 0.30 : 0.12),
+                        lineWidth: colorSchemeContrast == .increased ? 1.2 : 0.6
+                    )
+                }
+        } else {
+            let glass: Glass = if let tint {
+                interactive ? .regular.tint(tint).interactive() : .regular.tint(tint)
+            } else {
+                interactive ? .regular.interactive() : .regular
+            }
+            content
+                .glassEffect(glass, in: .circle)
+        }
+    }
+}
+
+private struct ShizukuGlassPanelModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if reduceTransparency {
+            content
+                .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
+                .overlay {
+                    shape.strokeBorder(.primary.opacity(colorSchemeContrast == .increased ? 0.28 : 0.10), lineWidth: 0.8)
+                }
+        } else {
+            content
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    shape.strokeBorder(.primary.opacity(colorSchemeContrast == .increased ? 0.26 : 0.08), lineWidth: 0.5)
+                }
+        }
+    }
+}
+
+struct ShizukuGlassPill: View {
+    let title: String
+    var systemImage: String? = nil
+    var isSelected: Bool
+    var compact: Bool = false
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var foregroundColor: Color {
+        if isSelected {
+            return colorScheme == .dark ? Color(red: 0.08, green: 0.08, blue: 0.10) : .white
+        }
+        return .primary
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(compact ? .caption2.weight(.semibold) : .footnote.weight(.semibold))
+                }
+                Text(title)
+                    .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, compact ? 12 : 14)
+            .frame(minHeight: compact ? 32 : 36)
+            .foregroundStyle(foregroundColor)
+            .shizukuGlassCapsule(interactive: true, prominent: isSelected)
+            .frame(minHeight: compact ? 36 : 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 struct BookmarkButton: View {
     @Environment(Library.self) private var library
     let work: Artwork
@@ -41,22 +206,16 @@ struct Chips: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 7) {
-                ForEach(labels, id: \.self) { label in
-                    let active = label == selected
-                    Button { action(label) } label: {
-                        Text(label).font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .foregroundStyle(active ? Color.canvas : Color.primary)
-                            .background {
-                                if active { Capsule().fill(.primary) }
-                                else { Capsule().fill(.thinMaterial).stroke(.quaternary) }
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(.rect)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(labels, id: \.self) { label in
+                        ShizukuGlassPill(
+                            title: label,
+                            isSelected: label == selected
+                        ) {
+                            action(label)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
             .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 18)

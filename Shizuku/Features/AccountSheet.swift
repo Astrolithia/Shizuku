@@ -88,7 +88,7 @@ struct AccountSheet: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .foregroundStyle(.canvas)
-                .background(.primary, in: .capsule)
+                .shizukuGlassCapsule(interactive: true, prominent: true)
             }
             .buttonStyle(.plain)
             .disabled(isWorking)

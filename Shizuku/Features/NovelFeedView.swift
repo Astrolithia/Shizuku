@@ -22,32 +22,21 @@ struct NovelFeedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(NovelFeedKind.allCases) { item in
-                        let selected = item == feed
-                        Button {
-                            feed = item
-                        } label: {
-                            Text(item.rawValue)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .foregroundStyle(selected ? Color.canvas : Color.primary)
-                                .background {
-                                    if selected {
-                                        Capsule().fill(.primary)
-                                    } else {
-                                        Capsule().fill(.thinMaterial).stroke(.quaternary)
-                                    }
-                                }
-                                .frame(minHeight: 34)
-                                .contentShape(.capsule)
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(NovelFeedKind.allCases) { item in
+                            ShizukuGlassPill(
+                                title: item.rawValue,
+                                isSelected: item == feed,
+                                compact: true
+                            ) {
+                                feed = item
+                            }
+                            .accessibilityIdentifier("novelFeed-\(item.rawValue)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("novelFeed-\(item.rawValue)")
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 18)
             }
             .scrollIndicators(.hidden)
 

@@ -357,9 +357,9 @@ struct NovelReaderView: View {
             } label: {
                 Label("跳转到第 \(page) 页", systemImage: "arrow.right.circle")
                     .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.thinMaterial, in: .capsule)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .shizukuGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
 
@@ -390,75 +390,77 @@ struct NovelReaderView: View {
     }
 
     private func pageNavigationBar(scrollProxy: ScrollViewProxy) -> some View {
-        HStack {
-            Button {
-                goToPage(safePageIndex - 1, scrollProxy: scrollProxy)
-            } label: {
-                Label("上一页", systemImage: "chevron.left")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.thinMaterial, in: .capsule)
+        GlassEffectContainer(spacing: 12) {
+            HStack {
+                Button {
+                    goToPage(safePageIndex - 1, scrollProxy: scrollProxy)
+                } label: {
+                    Label("上一页", systemImage: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .shizukuGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(safePageIndex == 0)
+                .accessibilityIdentifier("novelPrevPageButton")
+
+                Spacer()
+
+                Text("\(safePageIndex + 1) / \(pageCount)")
+                    .font(.subheadline.bold())
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Button {
+                    goToPage(safePageIndex + 1, scrollProxy: scrollProxy)
+                } label: {
+                    Label("下一页", systemImage: "chevron.right")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .shizukuGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(safePageIndex + 1 >= pageCount)
+                .accessibilityIdentifier("novelNextPageButton")
             }
-            .buttonStyle(.plain)
-            .disabled(safePageIndex == 0)
-            .accessibilityIdentifier("novelPrevPageButton")
-
-            Spacer()
-
-            Text("\(safePageIndex + 1) / \(pageCount)")
-                .font(.subheadline.bold())
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Button {
-                goToPage(safePageIndex + 1, scrollProxy: scrollProxy)
-            } label: {
-                Label("下一页", systemImage: "chevron.right")
-                    .labelStyle(.titleAndIcon)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.thinMaterial, in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .disabled(safePageIndex + 1 >= pageCount)
-            .accessibilityIdentifier("novelNextPageButton")
         }
     }
 
     private func chapterNavigationBar(scrollProxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 10) {
-            if let prev = previousChapter {
-                Button {
-                    activeNovel = prev
-                    withAnimation { scrollProxy.scrollTo("reader-top", anchor: .top) }
-                } label: {
-                    Label("上一话", systemImage: "chevron.backward.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                if let prev = previousChapter {
+                    Button {
+                        activeNovel = prev
+                        withAnimation { scrollProxy.scrollTo("reader-top", anchor: .top) }
+                    } label: {
+                        Label("上一话", systemImage: "chevron.backward.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .shizukuGlassCapsule(interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-            }
 
-            if let next = nextChapter {
-                Button {
-                    activeNovel = next
-                    withAnimation { scrollProxy.scrollTo("reader-top", anchor: .top) }
-                } label: {
-                    Label("下一话", systemImage: "chevron.forward.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .foregroundStyle(.canvas)
-                        .background(.primary, in: .rect(cornerRadius: 12))
+                if let next = nextChapter {
+                    Button {
+                        activeNovel = next
+                        withAnimation { scrollProxy.scrollTo("reader-top", anchor: .top) }
+                    } label: {
+                        Label("下一话", systemImage: "chevron.forward.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .foregroundStyle(.canvas)
+                            .shizukuGlassCapsule(interactive: true, prominent: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("novelNextChapterButton")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("novelNextChapterButton")
             }
         }
     }

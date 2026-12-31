@@ -286,9 +286,12 @@ struct DiscoverView: View {
                     .foregroundStyle(.tertiary)
             }
             .padding(12)
-            .background(.regularMaterial, in: .rect(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 0.6) }
-            .contentShape(.rect(cornerRadius: 16))
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.08), lineWidth: 0.6)
+            }
+            .contentShape(.rect(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
@@ -297,17 +300,19 @@ struct DiscoverView: View {
 
     private var discoverTagStrip: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                discoverTagPill(title: "全部推荐", isSelected: selectedTag == nil, id: "discoverTag-all") {
-                    selectedTag = nil
-                }
-                ForEach(library.discoverTagTopics) { topic in
-                    discoverTagPill(
-                        title: "#\(topic.displayName)",
-                        isSelected: selectedTag == topic.tag,
-                        id: "discoverTag-\(topic.tag)"
-                    ) {
-                        selectedTag = (selectedTag == topic.tag) ? nil : topic.tag
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    discoverTagPill(title: "全部推荐", isSelected: selectedTag == nil, id: "discoverTag-all") {
+                        selectedTag = nil
+                    }
+                    ForEach(library.discoverTagTopics) { topic in
+                        discoverTagPill(
+                            title: "#\(topic.displayName)",
+                            isSelected: selectedTag == topic.tag,
+                            id: "discoverTag-\(topic.tag)"
+                        ) {
+                            selectedTag = (selectedTag == topic.tag) ? nil : topic.tag
+                        }
                     }
                 }
             }
@@ -322,23 +327,12 @@ struct DiscoverView: View {
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? Color.canvas : Color.primary)
-                .background {
-                    if isSelected {
-                        Capsule().fill(.primary)
-                    } else {
-                        Capsule().fill(.thinMaterial).stroke(.quaternary)
-                    }
-                }
-                .frame(minHeight: 34)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
+        ShizukuGlassPill(
+            title: title,
+            isSelected: isSelected,
+            compact: true,
+            action: action
+        )
         .accessibilityIdentifier(id)
     }
 
@@ -364,88 +358,20 @@ struct DiscoverView: View {
                 .padding(.horizontal, horizontalInset)
 
                 ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: horizontalSizeClass == .regular ? 14 : 11) {
                         ForEach(artists.prefix(10)) { item in
                             NavigationLink(value: item.route) {
-                                if horizontalSizeClass == .regular && !item.works.isEmpty {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack(spacing: 8) {
-                                            Group {
-                                                if let avatar = item.avatar {
-                                                    CroppedImage(media: avatar)
-                                                } else {
-                                                    Circle()
-                                                        .fill(.quaternary)
-                                                        .overlay {
-                                                            Text(String(item.name.prefix(1)))
-                                                                .font(.subheadline.bold())
-                                                                .foregroundStyle(.secondary)
-                                                        }
-                                                }
-                                            }
-                                            .frame(width: 34, height: 34)
-                                            .clipShape(.circle)
-                                            .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
-
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(item.name)
-                                                    .font(.subheadline.bold())
-                                                    .lineLimit(1)
-                                                Text("\(item.works.count) 精选")
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        HStack(spacing: 5) {
-                                            ForEach(item.works.prefix(2)) { preview in
-                                                CroppedImage(media: preview.media)
-                                                    .frame(height: 62)
-                                                    .clipShape(.rect(cornerRadius: 8))
-                                            }
-                                        }
-                                    }
-                                    .frame(width: 192, alignment: .leading)
-                                    .padding(9)
-                                    .background(.thinMaterial, in: .rect(cornerRadius: 16))
-                                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 0.5) }
-                                    .contentShape(.rect(cornerRadius: 16))
-                                } else {
-                                    VStack(spacing: 6) {
-                                        Group {
-                                            if let avatar = item.avatar {
-                                                CroppedImage(media: avatar)
-                                            } else {
-                                                Circle()
-                                                    .fill(.quaternary)
-                                                    .overlay {
-                                                        Text(String(item.name.prefix(1)))
-                                                            .font(.headline)
-                                                            .foregroundStyle(.secondary)
-                                                    }
-                                            }
-                                        }
-                                        .frame(width: 56, height: 56)
-                                        .clipShape(.circle)
-                                        .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
-
-                                        Text(item.name)
-                                            .font(.caption.bold())
-                                            .lineLimit(1)
-                                            .frame(width: 68)
-                                    }
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 6)
-                                    .background(.thinMaterial, in: .rect(cornerRadius: 14))
-                                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.5) }
-                                    .contentShape(.rect(cornerRadius: 14))
-                                }
+                                RecommendedArtistPreviewCard(
+                                    item: item,
+                                    isRegularWidth: horizontalSizeClass == .regular
+                                )
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("recommendedArtist-\(item.id)")
                         }
                     }
                     .padding(.horizontal, horizontalInset)
+                    .padding(.vertical, 2)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -819,7 +745,7 @@ private struct FeaturedArtwork: View {
                                     .font(.headline)
                                     .frame(maxWidth: 220, minHeight: 48)
                                     .foregroundStyle(.canvas)
-                                    .background(.primary, in: .capsule)
+                                    .shizukuGlassCapsule(interactive: true, prominent: true)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("openFeatured")
@@ -925,19 +851,108 @@ private struct FeaturedArtwork: View {
                     Text("·  \(work.date)").foregroundStyle(.secondary)
                 }
             }.font(.subheadline)
-            HStack(spacing: 8) {
-                NavigationLink(value: work) {
-                    Label("查看作品", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(.canvas).background(.primary, in: .capsule)
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    NavigationLink(value: work) {
+                        Label("查看作品", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(.canvas)
+                            .shizukuGlassCapsule(interactive: true, prominent: true)
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("openFeatured")
+                    BookmarkButton(work: work)
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("openFeatured")
-                BookmarkButton(work: work)
             }
             .padding(.top, 8)
         }
         .padding(.horizontal, 18).padding(.top, 64).padding(.bottom, 8)
         .frame(minHeight: 398)
+    }
+}
+
+private struct RecommendedArtistPreviewCard: View {
+    let item: UserPreviewItem
+    let isRegularWidth: Bool
+
+    private static let cardShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
+    var body: some View {
+        let previews = Array(item.works.prefix(2))
+        if !previews.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 1.5) {
+                    ForEach(previews) { work in
+                        CroppedImage(media: work.media)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: isRegularWidth ? 92 : 76)
+                    }
+                }
+                .clipped()
+
+                HStack(spacing: 8) {
+                    avatarView(size: isRegularWidth ? 32 : 28)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .font(isRegularWidth ? .subheadline.weight(.bold) : .footnote.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text("\(item.works.count) 精选")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+            }
+            .frame(width: isRegularWidth ? 204 : 162, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(Self.cardShape)
+            .overlay {
+                Self.cardShape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.6)
+            }
+            .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+            .contentShape(Self.cardShape)
+        } else {
+            VStack(spacing: 8) {
+                avatarView(size: 52)
+                Text(item.name)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            .frame(width: 106)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 12)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(Self.cardShape)
+            .overlay {
+                Self.cardShape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.6)
+            }
+            .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+            .contentShape(Self.cardShape)
+        }
+    }
+
+    private func avatarView(size: CGFloat) -> some View {
+        Group {
+            if let avatar = item.avatar {
+                CroppedImage(media: avatar)
+            } else {
+                Circle()
+                    .fill(.quaternary)
+                    .overlay {
+                        Text(String(item.name.prefix(1)))
+                            .font(.system(size: size * 0.42, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .overlay { Circle().strokeBorder(.primary.opacity(0.10), lineWidth: 0.6) }
     }
 }
 

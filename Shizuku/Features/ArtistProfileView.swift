@@ -251,7 +251,7 @@ struct ArtistProfileView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .foregroundStyle(.canvas)
-                    .background(.primary, in: .capsule)
+                    .shizukuGlassCapsule(interactive: true, prominent: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("artistFollowButton")

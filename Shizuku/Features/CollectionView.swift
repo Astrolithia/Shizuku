@@ -199,17 +199,19 @@ struct CollectionView: View {
 
                 if !displayedBookmarkTags.isEmpty {
                     ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            bookmarkFilterChip(title: "全部", isSelected: selectedBookmarkTag == nil, id: "bookmarkTagFilter-all") {
-                                selectedBookmarkTag = nil
-                            }
-                            ForEach(displayedBookmarkTags) { tag in
-                                bookmarkFilterChip(
-                                    title: "#\(tag.name) (\(tag.count))",
-                                    isSelected: selectedBookmarkTag == tag.name,
-                                    id: "bookmarkTagFilter-\(tag.name)"
-                                ) {
-                                    selectedBookmarkTag = (selectedBookmarkTag == tag.name) ? nil : tag.name
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                bookmarkFilterChip(title: "全部", isSelected: selectedBookmarkTag == nil, id: "bookmarkTagFilter-all") {
+                                    selectedBookmarkTag = nil
+                                }
+                                ForEach(displayedBookmarkTags) { tag in
+                                    bookmarkFilterChip(
+                                        title: "#\(tag.name) (\(tag.count))",
+                                        isSelected: selectedBookmarkTag == tag.name,
+                                        id: "bookmarkTagFilter-\(tag.name)"
+                                    ) {
+                                        selectedBookmarkTag = (selectedBookmarkTag == tag.name) ? nil : tag.name
+                                    }
                                 }
                             }
                         }
@@ -227,23 +229,12 @@ struct CollectionView: View {
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? Color.canvas : Color.primary)
-                .background {
-                    if isSelected {
-                        Capsule().fill(.primary)
-                    } else {
-                        Capsule().fill(.thinMaterial).stroke(.quaternary)
-                    }
-                }
-                .frame(minHeight: 36)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
+        ShizukuGlassPill(
+            title: title,
+            isSelected: isSelected,
+            compact: true,
+            action: action
+        )
         .accessibilityIdentifier(id)
     }
 

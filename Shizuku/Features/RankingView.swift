@@ -60,9 +60,9 @@ struct RankingView: View {
                         } label: {
                             Label(formattedDateLabel, systemImage: "xmark.circle.fill")
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(.thinMaterial, in: .capsule)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .shizukuGlassCapsule(interactive: true)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("rankingActiveDateBadge")

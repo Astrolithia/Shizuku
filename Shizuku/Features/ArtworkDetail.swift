@@ -284,14 +284,16 @@ struct ArtworkDetail: View {
 
                     if !work.tags.isEmpty {
                         ScrollView(.horizontal) {
-                            HStack(spacing: 10) {
-                                ForEach(work.tags, id: \.self) { tag in
-                                    NavigationLink("#\(tag)", value: tag)
-                                        .font(.caption.weight(.semibold))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(.thinMaterial, in: .capsule)
-                                        .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 0.6) }
+                            GlassEffectContainer(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    ForEach(work.tags, id: \.self) { tag in
+                                        NavigationLink("#\(tag)", value: tag)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 7)
+                                            .shizukuGlassCapsule(interactive: true)
+                                    }
                                 }
                             }
                         }
@@ -303,11 +305,10 @@ struct ArtworkDetail: View {
                     } label: {
                         Label("编辑收藏标签与可见性", systemImage: "tag")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(.thinMaterial, in: .rect(cornerRadius: 12))
-                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
-                            .contentShape(.rect(cornerRadius: 12))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .foregroundStyle(.primary)
+                            .shizukuGlassCapsule(interactive: true)
+                            .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("editBookmarkButton")
@@ -498,40 +499,40 @@ struct ArtworkDetail: View {
     }
 
     private var socialActionsRow: some View {
-        HStack(spacing: 10) {
-            Button {
-                showCommentsSheet = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                    Text(commentCount.map { $0 > 0 ? "评论 (\($0))" : "评论" } ?? "评论")
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    showCommentsSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                        Text(commentCount.map { $0 > 0 ? "评论 (\($0))" : "评论" } ?? "评论")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .foregroundStyle(.primary)
+                    .shizukuGlassCapsule(interactive: true)
+                    .contentShape(.capsule)
                 }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(.thinMaterial, in: .rect(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
-                .contentShape(.rect(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("openCommentsButton")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("openCommentsButton")
 
-            Button {
-                showBookmarkEditor = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "tag")
-                    Text("收藏标签与可见性")
+                Button {
+                    showBookmarkEditor = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tag")
+                        Text("收藏标签与可见性")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .foregroundStyle(.primary)
+                    .shizukuGlassCapsule(interactive: true)
+                    .contentShape(.capsule)
                 }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(.thinMaterial, in: .rect(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.6) }
-                .contentShape(.rect(cornerRadius: 12))
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("editBookmarkButton")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("editBookmarkButton")
         }
     }
 
@@ -776,7 +777,8 @@ private struct ArtistRow: View {
                     systemImage: following ? (visibility == .private ? "lock.fill" : "checkmark") : "plus"
                 )
                 .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundStyle(.canvas).background(.primary, in: .capsule)
+                .foregroundStyle(.canvas)
+                .shizukuGlassCapsule(interactive: true, prominent: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("follow")

@@ -14,6 +14,7 @@ struct SearchView: View {
     @State private var lookingUpArtwork = false
     @State private var lookupError: String?
     @State private var paneWidth: CGFloat = 0
+    @FocusState private var isSearchFocused: Bool
 
     private let sampleTopics = ["夏天", "樱花", "黄昏", "蓝天", "海边", "星空"]
 
@@ -67,11 +68,9 @@ struct SearchView: View {
         }
         .background(.canvas)
         .navigationTitle("搜索")
-        .searchable(
-            text: $query,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "作品、画师、标签、ID 或链接"
-        )
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $query, prompt: "作品、画师、标签、ID 或链接")
+        .searchFocused($isSearchFocused)
         .onSubmit(of: .search) { library.remember(query) }
         .sheet(
             isPresented: Binding(
@@ -189,27 +188,13 @@ struct SearchView: View {
                 }
 
                 if searchMode == .artworks {
-                    Button {
+                    ShizukuGlassPill(
+                        title: options.activeFilterCount > 0 ? "筛选 (\(options.activeFilterCount))" : "筛选",
+                        systemImage: "line.3.horizontal.decrease.circle",
+                        isSelected: !options.isDefault
+                    ) {
                         showFilterSheet = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "line.3.horizontal.decrease.circle")
-                            Text(options.activeFilterCount > 0 ? "筛选 (\(options.activeFilterCount))" : "筛选")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .foregroundStyle(options.isDefault ? Color.primary : Color.canvas)
-                        .background {
-                            if options.isDefault {
-                                Capsule().fill(.thinMaterial).stroke(.quaternary)
-                            } else {
-                                Capsule().fill(.primary)
-                            }
-                        }
-                        .contentShape(.capsule)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityIdentifier("openSearchFilterButton")
                     .popover(
                         isPresented: Binding(
@@ -241,26 +226,31 @@ struct SearchView: View {
     }
 
     private func directJumpCard(for match: DirectIDMatch) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("ID / 链接直达")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
-                switch match {
-                case let .artwork(id):
-                    directArtworkButton(id: id)
-                case let .artist(id):
-                    directArtistButton(id: id)
-                case let .numeric(id):
-                    directArtworkButton(id: id)
-                    directArtistButton(id: id)
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    switch match {
+                    case let .artwork(id):
+                        directArtworkButton(id: id)
+                    case let .artist(id):
+                        directArtistButton(id: id)
+                    case let .numeric(id):
+                        directArtworkButton(id: id)
+                        directArtistButton(id: id)
+                    }
                 }
             }
         }
-        .padding(12)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 0.6) }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.6)
+        }
     }
 
     private func directArtworkButton(id: Int) -> some View {
@@ -276,10 +266,9 @@ struct SearchView: View {
                 Text("直达作品 #\(id)")
             }
             .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 40)
             .foregroundStyle(.canvas)
-            .background(.primary, in: .capsule)
+            .shizukuGlassCapsule(interactive: true, prominent: true)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -297,11 +286,9 @@ struct SearchView: View {
                 Text("直达画师 #\(id)")
             }
             .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 40)
             .foregroundStyle(.primary)
-            .background(.thinMaterial, in: .capsule)
-            .overlay { Capsule().strokeBorder(.quaternary) }
+            .shizukuGlassCapsule(interactive: true)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -310,64 +297,57 @@ struct SearchView: View {
 
     private var autocompleteBar: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(suggestions) { item in
-                    Button {
-                        select(item.name)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(item.displayName)
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(suggestions) { item in
+                        ShizukuGlassPill(
+                            title: item.displayName,
+                            systemImage: "magnifyingglass",
+                            isSelected: false,
+                            compact: true
+                        ) {
+                            select(item.name)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(.thinMaterial, in: .capsule)
-                        .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 0.6) }
-                        .contentShape(.capsule)
+                        .accessibilityIdentifier("autocompleteChip-\(item.name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("autocompleteChip-\(item.name)")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
         }
         .scrollIndicators(.hidden)
     }
 
     private var activeFilterSummaryStrip: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                if options.target != .partialTag {
-                    filterBadge(options.target.title)
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    if options.target != .partialTag {
+                        filterBadge(options.target.title)
+                    }
+                    if options.sort != .newest {
+                        filterBadge(options.sort.title)
+                    }
+                    if options.aiFilter != .all {
+                        filterBadge(options.aiFilter.title)
+                    }
+                    if options.mediaFilter != .all {
+                        filterBadge(options.mediaFilter.title)
+                    }
+                    if options.bookmarkThreshold != .any {
+                        filterBadge(options.bookmarkThreshold.title)
+                    }
+                    if let start = options.startDateParam, let end = options.endDateParam {
+                        filterBadge("\(start) ~ \(end)")
+                    }
+                    Button("清除筛选") {
+                        options = PixivSearchOptions()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
                 }
-                if options.sort != .newest {
-                    filterBadge(options.sort.title)
-                }
-                if options.aiFilter != .all {
-                    filterBadge(options.aiFilter.title)
-                }
-                if options.mediaFilter != .all {
-                    filterBadge(options.mediaFilter.title)
-                }
-                if options.bookmarkThreshold != .any {
-                    filterBadge(options.bookmarkThreshold.title)
-                }
-                if let start = options.startDateParam, let end = options.endDateParam {
-                    filterBadge("\(start) ~ \(end)")
-                }
-                Button("清除筛选") {
-                    options = PixivSearchOptions()
-                }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .foregroundStyle(.tint)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
         }
         .scrollIndicators(.hidden)
     }
@@ -378,7 +358,7 @@ struct SearchView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(.thinMaterial, in: .capsule)
+            .shizukuGlassCapsule()
     }
 
     private func select(_ term: String) {
