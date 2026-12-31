@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.10.0",
-      "versionDate": "2026-12-31T08:01:22Z",
-      "versionDescription": "新增与优化（iPadOS 26 原生自适应适配）\n\n- 全原生 iPadOS 26 导航：开启通用设备目标（iPhone + iPad），采用原生 `TabView` + `.tabViewStyle(.sidebarAdaptable)`、独立搜索标签及 `.tabViewSidebarHeader` / `.tabViewSidebarFooter`，支持在悬浮 Liquid Glass 侧边栏与顶部悬浮标签栏之间自由切换，并在宽屏侧边栏提供「探索与资料」与「收藏标签」快捷分组。\n- 实测宽度自适应瀑布流：新增 `ShizukuGridLayout`，按实际内容区宽度自动在 2 / 3 / 4 / 5 列间适配（兼容侧边栏开关、横竖屏与 Split View / 台前调度），并保留发现页顶部宽屏列数密度菜单与 iPhone 默认 2 列体验。\n- 核心浏览流宽屏重构：发现页采用 Shiori 风格宽屏渐隐 Hero（配合 `.backgroundExtensionEffect()` 延伸至侧边栏下）与画师预览卡；排行榜新增 Top 3 奖台与原生历史日历 Popover；搜索页支持多列热门标签网格、原生筛选 Popover 及双列画师/小说卡片。\n- 沉浸详情、阅读与设置分栏：\n  - 作品详情在宽屏（≥860pt）自动切换为左图舞台（氛围背景 + 多页玻璃胶片条 + 单页/长图切换）+ 右侧信息/标签/相关作品与内嵌评论分栏；\n  - 画师主页采用宽屏横幅 + 左侧固定资料卡 + 右侧作品流；\n  - 小说阅读器复刻 Shiori iPad 横屏双栏图书版式（6.15% 外边距 / 6.6% 中缝）并提供原生排版 Popover；\n  - 设置中心在宽屏采用原生 `NavigationSplitView` 双栏布局。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`deee35f9e991c7b336c3e9369d1ffa04604f915e`（`deee35f`）\n- 版本 / 构建号：`0.10.0 (10)`",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.0/Shizuku-0.10.0-iOS.ipa",
-      "size": 12228211,
+      "version": "0.10.1",
+      "versionDate": "2026-12-31T08:24:20Z",
+      "versionDescription": "更新内容\n\n- 搜索结果去重与分页完善：热门预览区与搜索正文按作品 ID 自动去重并保留结果顺序，热门预览超展示上限（12 项）的后续作品不再丢失。\n- 空预览自动隐藏与无结果防误报：关闭热门预览或无有效可见预览项时自动隐藏该区域；当全部匹配项已在热门预览展示时给出温和提示，不再误报「无结果」。\n- 自动跨页补齐与筛选一致性：当首批或翻页结果去重后为空且仍有后续页时自动继续翻页（含循环保护与失败重试）；统一离线搜索与热门预览的内容筛选与可见性规则。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`8134e0acfe515ee4e2c2c1389ef167fbc90c97b0`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.1/Shizuku-0.10.1-iOS.ipa",
+      "size": 12261074,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.10.1",
+          "buildVersion": "11",
+          "date": "2026-12-31T08:24:20Z",
+          "localizedDescription": "更新内容\n\n- 搜索结果去重与分页完善：热门预览区与搜索正文按作品 ID 自动去重并保留结果顺序，热门预览超展示上限（12 项）的后续作品不再丢失。\n- 空预览自动隐藏与无结果防误报：关闭热门预览或无有效可见预览项时自动隐藏该区域；当全部匹配项已在热门预览展示时给出温和提示，不再误报「无结果」。\n- 自动跨页补齐与筛选一致性：当首批或翻页结果去重后为空且仍有后续页时自动继续翻页（含循环保护与失败重试）；统一离线搜索与热门预览的内容筛选与可见性规则。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`8134e0acfe515ee4e2c2c1389ef167fbc90c97b0`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.1/Shizuku-0.10.1-iOS.ipa",
+          "size": 12261074,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.10.0",
           "buildVersion": "10",
