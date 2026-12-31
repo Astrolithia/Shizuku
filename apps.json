@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.11.0",
-      "versionDate": "2026-12-31T08:58:23Z",
-      "versionDescription": "Liquid Glass 组件升级、分离式搜索与推荐画师卡片精修\n\n- 全组件原生 Liquid Glass 升级（对齐 Shiori）：新增 `ShizukuGlassPill` 与 `shizukuGlassCapsule` / `Circle` / `Panel`（支持「降低透明度」与「增强对比度」无障碍回退），将发现页分类条、标签筛选、收藏标签筛选、小说频道、搜索筛选/自动补全/ID 直达按钮、作品详情社交与关注按钮、画师主页关注按钮、小说翻页/切章按钮及登录主按钮全面升级为 `GlassEffectContainer` + 原生交互式液态玻璃；\n- 搜索框与顶部导航栏分离（仿 Shiori）：移除 `SearchView` 强制顶部抽屉定位，改为原生 `.searchable` + `.searchFocused`，配合 `Tab(role: .search)` 与 `.tabViewSearchActivation(.searchTabSelection)`，在 iOS 26 呈现悬浮分离式底部 Liquid Glass 搜索栏；\n- 发现页「推荐画师」卡片精修：同步 0.10.2 满幅卡片视觉语言（`16pt` 连续圆角 + 语义卡片底色），iPhone 与 iPad 均采用顶部 2-up 满幅作品预览 + 底部头像与画师名留白条。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`bc634fcbbcce11a71dea12f069d457c39d687126`（`bc634fc`）\n- 版本 / 构建号：`0.11.0 (14)`",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.0/Shizuku-0.11.0-iOS.ipa",
-      "size": 12353508,
+      "version": "0.11.1",
+      "versionDate": "2026-12-31T09:11:41Z",
+      "versionDescription": "更新内容\n\n- 修复「发现」页刷新推荐后顶部推荐作品背景、3 张切换缩略图与作者头像不更新的问题，并修复点击缩略图切换推荐作品时背景图不随之切换的缺陷（修正 `CroppedImage` 在远程图片 URL 变更时的任务绑定与状态隔离，并增加 `PixivImageLoader` 同步内存缓存命中实现零闪烁切换）\n- 刷新推荐流成功后自动重置选中项至第 1 张推荐作品，同时支持在小说分类刷新推荐小说与头图\n- 优化画师主页（`ArtistProfileView`）顶部头图与导航栏过渡：移除与内联导航栏冲突的 `.backgroundExtensionEffect()` 硬切边模糊遮罩，改用原生 `.scrollEdgeEffectStyle(.soft, for: .top)` 柔和过渡；未设置自定义头图时头像回退自动做柔和虚化背景\n\n安装说明\n\n- 签名状态：未签名（arm64，iOS 26+），需自行通过 AltStore / SideStore / TrollStore 或个人开发者证书签名侧载。\n- 构建提交：`4767bbb30a8bda4562079d51432143ce4793a28d`\n- SHA-256：`052c188ea737211c18e2cb0fd1b97157d36b25ef65c71835180bff62b7824f9e`",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.1/Shizuku-0.11.1-iOS.ipa",
+      "size": 12353548,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.11.1",
+          "buildVersion": "15",
+          "date": "2026-12-31T09:11:41Z",
+          "localizedDescription": "更新内容\n\n- 修复「发现」页刷新推荐后顶部推荐作品背景、3 张切换缩略图与作者头像不更新的问题，并修复点击缩略图切换推荐作品时背景图不随之切换的缺陷（修正 `CroppedImage` 在远程图片 URL 变更时的任务绑定与状态隔离，并增加 `PixivImageLoader` 同步内存缓存命中实现零闪烁切换）\n- 刷新推荐流成功后自动重置选中项至第 1 张推荐作品，同时支持在小说分类刷新推荐小说与头图\n- 优化画师主页（`ArtistProfileView`）顶部头图与导航栏过渡：移除与内联导航栏冲突的 `.backgroundExtensionEffect()` 硬切边模糊遮罩，改用原生 `.scrollEdgeEffectStyle(.soft, for: .top)` 柔和过渡；未设置自定义头图时头像回退自动做柔和虚化背景\n\n安装说明\n\n- 签名状态：未签名（arm64，iOS 26+），需自行通过 AltStore / SideStore / TrollStore 或个人开发者证书签名侧载。\n- 构建提交：`4767bbb30a8bda4562079d51432143ce4793a28d`\n- SHA-256：`052c188ea737211c18e2cb0fd1b97157d36b25ef65c71835180bff62b7824f9e`",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.1/Shizuku-0.11.1-iOS.ipa",
+          "size": 12353548,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.11.0",
           "buildVersion": "14",
