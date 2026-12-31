@@ -20,11 +20,11 @@
       "iconURL": "https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/icon.png",
       "tintColor": "#165BDF",
       "category": "entertainment",
-      "version": "0.10.3",
-      "versionDate": "2026-12-31T08:44:20Z",
-      "versionDescription": "更新内容\n\n- 网格自适应首屏骨架：发现、排行（含 iPhone 单卡榜首与 iPad Top 3 奖台）、关注动态、收藏及搜索首屏改用与当前列数匹配的瀑布流骨架占位，并遵循系统「减弱动态效果」。\n- 优先展示缓存与无破坏刷新：新增账号隔离的磁盘/内存列表快照缓存，冷启动优先展示缓存内容并在后台静默更新；下拉或手动刷新时保留已有内容，失败时在顶部展示可重试提示而不清空页面。\n- 并发防串榜与分页失败恢复：为发现、排行、动态与收藏引入按查询维度隔离的缓存与代际号守卫，解决快速切榜/切筛选串流、旧分页覆盖新刷新、重复页及取消/登出后永久转圈问题；分页失败在网格底部提供「重试加载更多」入口并保留原分页游标。\n\n安装与校验说明\n\n- 签名状态：本安装包为 `arm64`（iOS 26+）未签名 IPA，请使用 AltStore、SideStore、TrollStore 或个人开发者证书自行签名侧载。\n- AltStore 订阅源：`https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`\n- 对应提交：`f7bdc7f82c6d92130241b56b075474faec0ab35b`\n- 校验文件：随 Release 提供 `SHA256SUMS.txt` 可用于核对安装包完整性。",
-      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.10.3/Shizuku-0.10.3-iOS.ipa",
-      "size": 12375972,
+      "version": "0.11.0",
+      "versionDate": "2026-12-31T08:58:23Z",
+      "versionDescription": "Liquid Glass 组件升级、分离式搜索与推荐画师卡片精修\n\n- 全组件原生 Liquid Glass 升级（对齐 Shiori）：新增 `ShizukuGlassPill` 与 `shizukuGlassCapsule` / `Circle` / `Panel`（支持「降低透明度」与「增强对比度」无障碍回退），将发现页分类条、标签筛选、收藏标签筛选、小说频道、搜索筛选/自动补全/ID 直达按钮、作品详情社交与关注按钮、画师主页关注按钮、小说翻页/切章按钮及登录主按钮全面升级为 `GlassEffectContainer` + 原生交互式液态玻璃；\n- 搜索框与顶部导航栏分离（仿 Shiori）：移除 `SearchView` 强制顶部抽屉定位，改为原生 `.searchable` + `.searchFocused`，配合 `Tab(role: .search)` 与 `.tabViewSearchActivation(.searchTabSelection)`，在 iOS 26 呈现悬浮分离式底部 Liquid Glass 搜索栏；\n- 发现页「推荐画师」卡片精修：同步 0.10.2 满幅卡片视觉语言（`16pt` 连续圆角 + 语义卡片底色），iPhone 与 iPad 均采用顶部 2-up 满幅作品预览 + 底部头像与画师名留白条。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`bc634fcbbcce11a71dea12f069d457c39d687126`（`bc634fc`）\n- 版本 / 构建号：`0.11.0 (14)`",
+      "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.0/Shizuku-0.11.0-iOS.ipa",
+      "size": 12353508,
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -32,6 +32,15 @@
         }
       },
       "versions": [
+        {
+          "version": "0.11.0",
+          "buildVersion": "14",
+          "date": "2026-12-31T08:58:23Z",
+          "localizedDescription": "Liquid Glass 组件升级、分离式搜索与推荐画师卡片精修\n\n- 全组件原生 Liquid Glass 升级（对齐 Shiori）：新增 `ShizukuGlassPill` 与 `shizukuGlassCapsule` / `Circle` / `Panel`（支持「降低透明度」与「增强对比度」无障碍回退），将发现页分类条、标签筛选、收藏标签筛选、小说频道、搜索筛选/自动补全/ID 直达按钮、作品详情社交与关注按钮、画师主页关注按钮、小说翻页/切章按钮及登录主按钮全面升级为 `GlassEffectContainer` + 原生交互式液态玻璃；\n- 搜索框与顶部导航栏分离（仿 Shiori）：移除 `SearchView` 强制顶部抽屉定位，改为原生 `.searchable` + `.searchFocused`，配合 `Tab(role: .search)` 与 `.tabViewSearchActivation(.searchTabSelection)`，在 iOS 26 呈现悬浮分离式底部 Liquid Glass 搜索栏；\n- 发现页「推荐画师」卡片精修：同步 0.10.2 满幅卡片视觉语言（`16pt` 连续圆角 + 语义卡片底色），iPhone 与 iPad 均采用顶部 2-up 满幅作品预览 + 底部头像与画师名留白条。\n\n签名状态与构建信息\n\n- 签名状态：未签名（`arm64`，需 iOS / iPadOS 26.0+），需自行签名侧载（支持 AltStore / SideStore / LCSign / Feather / TrollStore 等）。\n- 构建提交：`bc634fcbbcce11a71dea12f069d457c39d687126`（`bc634fc`）\n- 版本 / 构建号：`0.11.0 (14)`",
+          "downloadURL": "https://github.com/Astrolithia/Shizuku/releases/download/shizuku-v0.11.0/Shizuku-0.11.0-iOS.ipa",
+          "size": 12353508,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.10.3",
           "buildVersion": "13",
