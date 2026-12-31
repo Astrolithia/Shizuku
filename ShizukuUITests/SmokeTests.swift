@@ -125,6 +125,49 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["work-101"].waitForExistence(timeout: 5))
     }
 
+    func testSearchEnhancementsAndRankingHistory() {
+        let app = launch()
+
+        // 1. Ranking: new mode (男性向) + historical date picker + clear badge
+        tap(app, "排行")
+        tap(app, "男性向")
+        XCTAssertTrue(app.buttons["winner-101"].waitForExistence(timeout: 5))
+        tap(app, "rankingDateButton")
+        tap(app, "confirmRankingDateButton")
+        let dateBadge = app.buttons["rankingActiveDateBadge"]
+        XCTAssertTrue(dateBadge.waitForExistence(timeout: 5))
+        dateBadge.tap()
+
+        // 2. Search: popular preview + filter sheet + user search + direct ID jump
+        tap(app, "搜索")
+        tap(app, "tag-星空")
+        XCTAssertTrue(app.buttons["openSearchFilterButton"].waitForExistence(timeout: 5))
+        tap(app, "openSearchFilterButton")
+        let aiPicker = app.segmentedControls["searchAIFilterPicker"]
+        XCTAssertTrue(aiPicker.waitForExistence(timeout: 5))
+        aiPicker.buttons["排除 AI 作品"].tap()
+        tap(app, "applySearchFiltersButton")
+
+        let modePicker = app.segmentedControls["searchModePicker"]
+        XCTAssertTrue(modePicker.waitForExistence(timeout: 5))
+        modePicker.buttons["画师"].tap()
+
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.tap()
+        if searchField.buttons["Clear text"].exists {
+            searchField.buttons["Clear text"].tap()
+        } else if searchField.buttons["清除文本"].exists {
+            searchField.buttons["清除文本"].tap()
+        } else {
+            let clearBtn = searchField.buttons.firstMatch
+            if clearBtn.exists { clearBtn.tap() }
+        }
+        searchField.typeText("101")
+        tap(app, "directJumpArtwork-101")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")

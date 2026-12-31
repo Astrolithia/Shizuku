@@ -28,11 +28,11 @@
 - [x] 评论系统（`/v3/illust/comments`、楼中楼回复、发表与回复评论）
 - [x] 收藏增强（公开/私密收藏切换、收藏标签编辑 `/v2/illust/bookmark/detail`、收藏页按可见性与标签筛选）
 
-### M3 · 搜索增强与排行榜补全
-- [ ] 搜索自动补全（`/v2/search/autocomplete`）
-- [ ] 搜索高级筛选（匹配目标、排序、时间范围、AI 过滤、热门预览 `/v1/search/popular-preview/illust`）
-- [ ] 用户搜索（`/v1/search/user`）与作品 / 画师 ID 直达
-- [ ] 排行榜补全（历史日期选择、男女向 / AI / R-18 榜单模式）
+### M3 · 搜索增强与排行榜补全（已完成）
+- [x] 搜索自动补全（`/v2/search/autocomplete`）
+- [x] 搜索高级筛选（匹配目标、排序、时间范围、AI 过滤、热门预览 `/v1/search/popular-preview/illust`）
+- [x] 用户搜索（`/v1/search/user`）与作品 / 画师 ID 直达
+- [x] 排行榜补全（历史日期选择、男女向 / AI / R-18 榜单模式）
 
 ### M4 · 发现页特辑与推荐画师
 - [ ] Pixivision 特辑（`/v1/spotlight/articles` 列表与站内文章阅读，支持跳转作品/画师）

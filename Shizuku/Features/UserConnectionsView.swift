@@ -130,7 +130,7 @@ struct UserConnectionsView: View {
     }
 }
 
-private struct UserPreviewCard: View {
+struct UserPreviewCard: View {
     @Environment(Library.self) private var library
     let item: UserPreviewItem
 

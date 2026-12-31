@@ -183,18 +183,49 @@ enum RankingPeriod: String, CaseIterable, Identifiable, Sendable {
     case day = "日榜"
     case week = "周榜"
     case month = "月榜"
+    case dayMale = "男性向"
+    case dayFemale = "女性向"
     case newArtists = "新人榜"
     case original = "原创榜"
+    case dayAI = "AI 日榜"
+    case dayR18 = "R-18 日榜"
+    case weekR18 = "R-18 周榜"
+    case dayMaleR18 = "R-18 男性向"
+    case dayFemaleR18 = "R-18 女性向"
+    case dayR18AI = "R-18 AI"
 
     var id: String { rawValue }
+
+    var isR18: Bool {
+        switch self {
+        case .dayR18, .weekR18, .dayMaleR18, .dayFemaleR18, .dayR18AI: true
+        default: false
+        }
+    }
+
+    static var standardCases: [RankingPeriod] {
+        allCases.filter { !$0.isR18 }
+    }
+
+    static var r18Cases: [RankingPeriod] {
+        allCases.filter(\.isR18)
+    }
 
     var apiMode: String {
         switch self {
         case .day: "day"
         case .week: "week"
         case .month: "month"
+        case .dayMale: "day_male"
+        case .dayFemale: "day_female"
         case .newArtists: "week_rookie"
         case .original: "week_original"
+        case .dayAI: "day_ai"
+        case .dayR18: "day_r18"
+        case .weekR18: "week_r18"
+        case .dayMaleR18: "day_male_r18"
+        case .dayFemaleR18: "day_female_r18"
+        case .dayR18AI: "day_r18_ai"
         }
     }
 }

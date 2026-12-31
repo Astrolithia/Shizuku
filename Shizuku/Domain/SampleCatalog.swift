@@ -54,11 +54,14 @@ struct SampleCatalog: ArtworkCatalog {
 
     func ranking(for period: RankingPeriod) -> [Artwork] {
         let ids = switch period {
-        case .day: [110, 101, 106, 105, 102, 104, 108, 112, 103, 107, 109, 111]
-        case .week: [106, 104, 109, 111, 110, 105, 102, 103, 101, 107, 108, 112]
+        case .day, .dayR18: [110, 101, 106, 105, 102, 104, 108, 112, 103, 107, 109, 111]
+        case .week, .weekR18: [106, 104, 109, 111, 110, 105, 102, 103, 101, 107, 108, 112]
         case .month: [108, 102, 106, 107, 105, 104, 101, 110, 112, 111, 103, 109]
+        case .dayMale, .dayMaleR18: [101, 106, 103, 110, 108, 102, 112, 107]
+        case .dayFemale, .dayFemaleR18: [104, 109, 111, 105, 101, 103, 106, 108]
         case .newArtists: [104, 105, 109, 111]
         case .original: [103, 107, 109, 110, 101, 104, 108, 102, 111]
+        case .dayAI, .dayR18AI: [103, 106, 110, 101, 104, 108]
         }
         let byID = Dictionary(uniqueKeysWithValues: works.map { ($0.id, $0) })
         return ids.compactMap { byID[$0] }

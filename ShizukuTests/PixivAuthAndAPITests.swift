@@ -216,7 +216,11 @@ struct PixivAuthAndAPITests {
             #expect(page.works.count == 1)
         }
 
-        #expect(recordedModes.values == ["day", "week", "month", "week_rookie", "week_original"])
+        #expect(recordedModes.values == [
+            "day", "week", "month", "day_male", "day_female",
+            "week_rookie", "week_original", "day_ai",
+            "day_r18", "week_r18", "day_male_r18", "day_female_r18", "day_r18_ai"
+        ])
     }
 }
 

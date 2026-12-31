@@ -27,10 +27,11 @@ final class Library {
     private(set) var discoverError: [DiscoverFeedKind: String] = [:]
 
     private(set) var rankingWorks: [RankingPeriod: [Artwork]] = [:]
-    private(set) var rankingNextURL: [RankingPeriod: URL] = [:]
-    private(set) var rankingLoading: Set<RankingPeriod> = []
-    private(set) var rankingPaging: Set<RankingPeriod> = []
-    private(set) var rankingError: [RankingPeriod: String] = [:]
+    private(set) var rankingWorksByKey: [RankingQueryKey: [Artwork]] = [:]
+    private(set) var rankingNextURLByKey: [RankingQueryKey: URL] = [:]
+    private(set) var rankingLoadingKeys: Set<RankingQueryKey> = []
+    private(set) var rankingPagingKeys: Set<RankingQueryKey> = []
+    private(set) var rankingErrorByKey: [RankingQueryKey: String] = [:]
 
     private(set) var followingScope: FollowingFeedScope = .all
     private(set) var followingFeed: [Artwork] = []
@@ -216,10 +217,11 @@ final class Library {
         discoverError = [:]
 
         rankingWorks = [:]
-        rankingNextURL = [:]
-        rankingLoading = []
-        rankingPaging = []
-        rankingError = [:]
+        rankingWorksByKey = [:]
+        rankingNextURLByKey = [:]
+        rankingLoadingKeys = []
+        rankingPagingKeys = []
+        rankingErrorByKey = [:]
 
         followingScope = .all
         followingFeed = []
@@ -337,43 +339,69 @@ final class Library {
 
     // MARK: - Ranking
 
-    func loadRanking(_ period: RankingPeriod, force: Bool = false) async {
-        guard isLiveMode else { return }
-        if !force, let existing = rankingWorks[period], !existing.isEmpty { return }
-        guard !rankingLoading.contains(period) else { return }
+    func rankingWorks(for period: RankingPeriod, date: Date? = nil) -> [Artwork] {
+        let key = RankingQueryKey(period: period, date: date)
+        return rankingWorksByKey[key] ?? []
+    }
 
-        rankingLoading.insert(period)
-        rankingError[period] = nil
-        defer { rankingLoading.remove(period) }
+    func isRankingLoading(for period: RankingPeriod, date: Date? = nil) -> Bool {
+        rankingLoadingKeys.contains(RankingQueryKey(period: period, date: date))
+    }
+
+    func isRankingPaging(for period: RankingPeriod, date: Date? = nil) -> Bool {
+        rankingPagingKeys.contains(RankingQueryKey(period: period, date: date))
+    }
+
+    func rankingError(for period: RankingPeriod, date: Date? = nil) -> String? {
+        rankingErrorByKey[RankingQueryKey(period: period, date: date)]
+    }
+
+    func loadRanking(_ period: RankingPeriod, date: Date? = nil, force: Bool = false) async {
+        guard isLiveMode else { return }
+        let key = RankingQueryKey(period: period, date: date)
+        if !force, let existing = rankingWorksByKey[key], !existing.isEmpty { return }
+        guard !rankingLoadingKeys.contains(key) else { return }
+
+        rankingLoadingKeys.insert(key)
+        rankingErrorByKey[key] = nil
+        defer { rankingLoadingKeys.remove(key) }
 
         do {
-            let page = try await api.ranking(period: period)
+            let page = try await api.ranking(period: period, date: key.dateKey)
             ingestStatuses(from: page.works)
-            rankingWorks[period] = deduplicated(page.works)
-            rankingNextURL[period] = page.nextURL
+            let deduped = deduplicated(page.works)
+            rankingWorksByKey[key] = deduped
+            if key.dateKey == nil {
+                rankingWorks[period] = deduped
+            }
+            rankingNextURLByKey[key] = page.nextURL
         } catch is CancellationError {
             return
         } catch {
-            rankingError[period] = error.localizedDescription
+            rankingErrorByKey[key] = error.localizedDescription
         }
     }
 
-    func loadMoreRanking(_ period: RankingPeriod) async {
+    func loadMoreRanking(_ period: RankingPeriod, date: Date? = nil) async {
+        let key = RankingQueryKey(period: period, date: date)
         guard isLiveMode,
-              let nextURL = rankingNextURL[period],
-              !rankingPaging.contains(period),
-              !rankingLoading.contains(period)
+              let nextURL = rankingNextURLByKey[key],
+              !rankingPagingKeys.contains(key),
+              !rankingLoadingKeys.contains(key)
         else { return }
 
-        rankingPaging.insert(period)
-        defer { rankingPaging.remove(period) }
+        rankingPagingKeys.insert(key)
+        defer { rankingPagingKeys.remove(key) }
 
         do {
             let page = try await api.nextPage(url: nextURL)
             ingestStatuses(from: page.works)
-            let merged = (rankingWorks[period] ?? []) + page.works
-            rankingWorks[period] = deduplicated(merged)
-            rankingNextURL[period] = page.nextURL
+            let merged = deduplicated((rankingWorksByKey[key] ?? []) + page.works)
+            rankingWorksByKey[key] = merged
+            if key.dateKey == nil {
+                rankingWorks[period] = merged
+            }
+            rankingNextURLByKey[key] = page.nextURL
         } catch is CancellationError {
             return
         } catch {
@@ -777,15 +805,111 @@ final class Library {
         }
     }
 
-    func searchWorks(term: String) async throws -> FeedPage {
+    func searchWorks(term: String, options: PixivSearchOptions = PixivSearchOptions()) async throws -> FeedPage {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .empty }
         guard isLiveMode else {
-            return FeedPage(works: catalog.works.filter { $0.matches(trimmed) }, nextURL: nil)
+            var filtered = catalog.works.filter { work in
+                let textMatch: Bool = switch options.target {
+                case .partialTag:
+                    work.matches(trimmed)
+                case .exactTag:
+                    work.tags.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+                case .titleAndCaption:
+                    work.title.localizedStandardContains(trimmed) || work.caption.localizedStandardContains(trimmed)
+                }
+                guard textMatch else { return false }
+                if options.aiFilter == .excludeAI && work.isAIGenerated { return false }
+                if !options.mediaFilter.matches(work) { return false }
+                if options.bookmarkThreshold != .any && work.totalBookmarks < options.bookmarkThreshold.rawValue {
+                    return false
+                }
+                return true
+            }
+            switch options.sort {
+            case .newest:
+                filtered.sort { $0.id < $1.id }
+            case .oldest:
+                filtered.sort { $0.id > $1.id }
+            case .popular, .popularMale, .popularFemale:
+                filtered.sort { $0.totalBookmarks > $1.totalBookmarks }
+            }
+            return FeedPage(works: filtered, nextURL: nil)
         }
-        let page = try await api.search(query: trimmed)
+        let page = try await api.search(query: trimmed, options: options)
         ingestStatuses(from: page.works)
-        return FeedPage(works: deduplicated(page.works), nextURL: page.nextURL)
+        let refined = page.works.filter { options.mediaFilter.matches($0) }
+        return FeedPage(works: deduplicated(refined), nextURL: page.nextURL)
+    }
+
+    func searchPopularPreview(term: String, options: PixivSearchOptions = PixivSearchOptions()) async throws -> [Artwork] {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        guard isLiveMode else {
+            return catalog.works
+                .filter { $0.matches(trimmed) && options.mediaFilter.matches($0) }
+                .sorted { $0.totalBookmarks > $1.totalBookmarks }
+                .prefix(6)
+                .map { $0 }
+        }
+        let page = try await api.searchPopularPreview(query: trimmed, options: options)
+        ingestStatuses(from: page.works)
+        return deduplicated(page.works.filter { options.mediaFilter.matches($0) })
+    }
+
+    func autocompleteTags(query: String) async -> [SearchSuggestion] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        guard isLiveMode else {
+            var seen: Set<String> = []
+            let candidates = catalog.works.flatMap(\.tags) + catalogArtistNames()
+            return candidates
+                .filter { $0.localizedStandardContains(trimmed) && seen.insert($0).inserted }
+                .prefix(8)
+                .map { SearchSuggestion(name: $0, translatedName: nil) }
+        }
+        do {
+            return try await api.searchAutocomplete(query: trimmed)
+        } catch {
+            return []
+        }
+    }
+
+    func searchUsers(query: String) async throws -> UserPreviewPage {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        guard isLiveMode else {
+            let matchedArtists = catalogArtistNames().filter { $0.localizedStandardContains(trimmed) }
+            let items: [UserPreviewItem] = matchedArtists.enumerated().map { idx, name in
+                let works = catalog.works.filter { $0.artist == name }
+                return UserPreviewItem(
+                    id: 7000 + idx,
+                    name: name,
+                    account: name.lowercased(),
+                    avatar: works.first?.avatar ?? works.first?.media,
+                    isFollowed: following.contains(name),
+                    works: Array(works.prefix(3))
+                )
+            }
+            return UserPreviewPage(users: items, nextURL: nil)
+        }
+        let page = try await api.searchUsers(query: trimmed)
+        for item in page.users where item.isFollowed {
+            liveFollowingArtistIDs.insert(item.id)
+        }
+        return page
+    }
+
+    func lookupArtwork(id: Int) async throws -> Artwork {
+        guard isLiveMode else {
+            guard let work = catalog.works.first(where: { $0.id == id }) else {
+                throw PixivAPIError.server(statusCode: 404, message: "离线示例中未找到作品 ID \(id)")
+            }
+            return work
+        }
+        let work = try await api.illustrationDetail(illustID: id)
+        ingestStatuses(from: [work])
+        return work
     }
 
     func nextSearchPage(url: URL) async throws -> FeedPage {

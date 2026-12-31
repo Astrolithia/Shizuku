@@ -265,6 +265,23 @@ struct PixivTrendingTagsDTO: Decodable, Sendable {
     }
 }
 
+struct PixivAutocompleteResponseDTO: Decodable, Sendable {
+    let tags: [PixivTagDTO]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tags = try container.decodeIfPresent([PixivTagDTO].self, forKey: .tags) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case tags
+    }
+}
+
+struct PixivIllustrationDetailResponseDTO: Decodable, Sendable {
+    let illust: PixivIllustrationDTO
+}
+
 struct PixivTrendingTagDTO: Decodable, Sendable {
     let tag: String
     let translatedName: String?

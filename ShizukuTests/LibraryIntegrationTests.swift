@@ -83,7 +83,7 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
         )
     }
 
-    func ranking(period: RankingPeriod) async throws -> FeedPage {
+    func ranking(period: RankingPeriod, date: String?) async throws -> FeedPage {
         FeedPage(works: [Self.makeWork(id: 601, title: "Top")], nextURL: nil)
     }
 
@@ -95,7 +95,13 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
     func bookmarkTags(userID: Int, visibility: PixivVisibility) async throws -> BookmarkTagPage { .empty }
     func nextBookmarkTagsPage(url: URL) async throws -> BookmarkTagPage { .empty }
     func related(to illustID: Int) async throws -> FeedPage { .empty }
-    func search(query: String) async throws -> FeedPage { .empty }
+    func search(query: String, options: PixivSearchOptions) async throws -> FeedPage { .empty }
+    func searchPopularPreview(query: String, options: PixivSearchOptions) async throws -> FeedPage { .empty }
+    func searchAutocomplete(query: String) async throws -> [SearchSuggestion] { [] }
+    func searchUsers(query: String) async throws -> UserPreviewPage { .empty }
+    func illustrationDetail(illustID: Int) async throws -> Artwork {
+        Self.makeWork(id: illustID, title: "Detail \(illustID)")
+    }
     func trendingTags() async throws -> [TrendingTopic] { [] }
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata {
         UgoiraMetadata(

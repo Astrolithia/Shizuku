@@ -2,14 +2,18 @@ import Foundation
 
 protocol PixivServiceProtocol: Sendable {
     func recommended(kind: DiscoverFeedKind) async throws -> FeedPage
-    func ranking(period: RankingPeriod) async throws -> FeedPage
+    func ranking(period: RankingPeriod, date: String?) async throws -> FeedPage
     func followingFeed(scope: FollowingFeedScope) async throws -> FeedPage
     func bookmarks(userID: Int, visibility: PixivVisibility, tag: String?) async throws -> FeedPage
     func bookmarkDetail(illustID: Int) async throws -> BookmarkDetailInfo
     func bookmarkTags(userID: Int, visibility: PixivVisibility) async throws -> BookmarkTagPage
     func nextBookmarkTagsPage(url: URL) async throws -> BookmarkTagPage
     func related(to illustID: Int) async throws -> FeedPage
-    func search(query: String) async throws -> FeedPage
+    func search(query: String, options: PixivSearchOptions) async throws -> FeedPage
+    func searchPopularPreview(query: String, options: PixivSearchOptions) async throws -> FeedPage
+    func searchAutocomplete(query: String) async throws -> [SearchSuggestion]
+    func searchUsers(query: String) async throws -> UserPreviewPage
+    func illustrationDetail(illustID: Int) async throws -> Artwork
     func trendingTags() async throws -> [TrendingTopic]
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata
     func userDetail(userID: Int) async throws -> ArtistProfile
@@ -27,6 +31,14 @@ protocol PixivServiceProtocol: Sendable {
 }
 
 extension PixivServiceProtocol {
+    func ranking(period: RankingPeriod) async throws -> FeedPage {
+        try await ranking(period: period, date: nil)
+    }
+
+    func search(query: String) async throws -> FeedPage {
+        try await search(query: query, options: PixivSearchOptions())
+    }
+
     func followingFeed() async throws -> FeedPage {
         try await followingFeed(scope: .all)
     }
@@ -96,13 +108,17 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
         return response.toFeedPage()
     }
 
-    func ranking(period: RankingPeriod) async throws -> FeedPage {
+    func ranking(period: RankingPeriod, date: String?) async throws -> FeedPage {
+        var query: [(String, String)] = [
+            ("filter", "for_ios"),
+            ("mode", period.apiMode)
+        ]
+        if let date, !date.isEmpty {
+            query.append(("date", date))
+        }
         let response: PixivIllustrationFeedDTO = try await get(
             "/v1/illust/ranking",
-            query: [
-                ("filter", "for_ios"),
-                ("mode", period.apiMode)
-            ]
+            query: query
         )
         return response.toFeedPage()
     }
@@ -165,18 +181,75 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
         return response.toFeedPage()
     }
 
-    func search(query: String) async throws -> FeedPage {
+    func search(query: String, options: PixivSearchOptions) async throws -> FeedPage {
+        var params: [(String, String)] = [
+            ("filter", "for_ios"),
+            ("include_translated_tag_results", "true"),
+            ("merge_plain_keyword_results", "true"),
+            ("search_target", options.target.rawValue),
+            ("sort", options.sort.rawValue),
+            ("search_ai_type", String(options.aiFilter.rawValue)),
+            ("word", options.effectiveWord(query))
+        ]
+        if let start = options.startDateParam, let end = options.endDateParam {
+            params.append(("start_date", start))
+            params.append(("end_date", end))
+        }
         let response: PixivIllustrationFeedDTO = try await get(
             "/v1/search/illust",
+            query: params
+        )
+        return response.toFeedPage()
+    }
+
+    func searchPopularPreview(query: String, options: PixivSearchOptions) async throws -> FeedPage {
+        let response: PixivIllustrationFeedDTO = try await get(
+            "/v1/search/popular-preview/illust",
             query: [
                 ("filter", "for_ios"),
+                ("include_translated_tag_results", "true"),
                 ("merge_plain_keyword_results", "true"),
-                ("search_target", "partial_match_for_tags"),
-                ("sort", "date_desc"),
-                ("word", query)
+                ("search_target", options.target.rawValue),
+                ("word", options.effectiveWord(query))
             ]
         )
         return response.toFeedPage()
+    }
+
+    func searchAutocomplete(query: String) async throws -> [SearchSuggestion] {
+        let response: PixivAutocompleteResponseDTO = try await get(
+            "/v2/search/autocomplete",
+            query: [
+                ("merge_plain_keyword_results", "true"),
+                ("word", query)
+            ]
+        )
+        return response.tags.map { SearchSuggestion(name: $0.name, translatedName: $0.translatedName) }
+    }
+
+    func searchUsers(query: String) async throws -> UserPreviewPage {
+        let response: PixivUserPreviewResponseDTO = try await get(
+            "/v1/search/user",
+            query: [
+                ("filter", "for_ios"),
+                ("word", query)
+            ]
+        )
+        return response.toUserPreviewPage()
+    }
+
+    func illustrationDetail(illustID: Int) async throws -> Artwork {
+        let response: PixivIllustrationDetailResponseDTO = try await get(
+            "/v1/illust/detail",
+            query: [
+                ("filter", "for_ios"),
+                ("illust_id", String(illustID))
+            ]
+        )
+        guard let artwork = response.illust.toArtwork() else {
+            throw PixivAPIError.decoding("该作品已被屏蔽或缺少有效图片信息")
+        }
+        return artwork
     }
 
     func trendingTags() async throws -> [TrendingTopic] {

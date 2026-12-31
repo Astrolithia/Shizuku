@@ -3,35 +3,66 @@ import SwiftUI
 struct RankingView: View {
     @Environment(Library.self) private var library
     @State private var period = RankingPeriod.day
+    @State private var selectedDate: Date?
+    @State private var showDateSheet = false
+    @State private var showR18Modes = false
 
     let onOpenAccount: () -> Void
 
+    private var availablePeriods: [RankingPeriod] {
+        showR18Modes ? RankingPeriod.allCases : RankingPeriod.standardCases
+    }
+
     private var works: [Artwork] {
         if library.isLiveMode {
-            return library.rankingWorks[period] ?? []
+            return library.rankingWorks(for: period, date: selectedDate)
         }
         return library.catalog.ranking(for: period)
     }
 
     private var isLoading: Bool {
-        library.isLiveMode && library.rankingLoading.contains(period)
+        library.isLiveMode && library.isRankingLoading(for: period, date: selectedDate)
     }
 
     private var currentError: String? {
-        library.isLiveMode ? library.rankingError[period] : nil
+        library.isLiveMode ? library.rankingError(for: period, date: selectedDate) : nil
+    }
+
+    private var formattedDateLabel: String? {
+        RankingQueryKey.format(date: selectedDate)
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 15) {
-                Chips(labels: RankingPeriod.allCases.map(\.rawValue), selected: period.rawValue) {
+                Chips(labels: availablePeriods.map(\.rawValue), selected: period.rawValue) {
                     period = RankingPeriod(rawValue: $0) ?? .day
                 }
-                HStack {
-                    Text("插画").font(.title3.bold())
+
+                HStack(spacing: 8) {
+                    Text(period.isR18 ? "插画 · R-18" : "插画")
+                        .font(.title3.bold())
+
+                    if let formattedDateLabel {
+                        Button {
+                            selectedDate = nil
+                        } label: {
+                            Label(formattedDateLabel, systemImage: "xmark.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.thinMaterial, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("rankingActiveDateBadge")
+                    }
+
                     Spacer()
+
                     if library.isLiveMode {
-                        Text("Pixiv 实时榜单").font(.caption).foregroundStyle(.secondary)
+                        Text(selectedDate == nil ? "Pixiv 实时榜单" : "历史榜单")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     } else {
                         Button("示例榜单 · 去登录", action: onOpenAccount)
                             .font(.caption.weight(.medium))
@@ -51,7 +82,7 @@ struct RankingView: View {
                         Text(currentError)
                     } actions: {
                         Button("重试") {
-                            Task { await library.loadRanking(period, force: true) }
+                            Task { await library.loadRanking(period, date: selectedDate, force: true) }
                         }
                         .buttonStyle(.glass)
                     }
@@ -80,9 +111,9 @@ struct RankingView: View {
                         works: Array(works.dropFirst()),
                         columns: 2,
                         firstRank: 2,
-                        isLoadingMore: library.rankingPaging.contains(period),
+                        isLoadingMore: library.isRankingPaging(for: period, date: selectedDate),
                         onLoadMore: library.isLiveMode ? {
-                            Task { await library.loadMoreRanking(period) }
+                            Task { await library.loadMoreRanking(period, date: selectedDate) }
                         } : nil
                     )
                 } else {
@@ -93,14 +124,105 @@ struct RankingView: View {
         }
         .refreshable {
             if library.isLiveMode {
-                await library.loadRanking(period, force: true)
+                await library.loadRanking(period, date: selectedDate, force: true)
             }
         }
-        .task(id: "\(library.isLiveMode)-\(period.rawValue)") {
+        .task(id: "\(library.isLiveMode)-\(period.rawValue)-\(formattedDateLabel ?? "latest")") {
             if library.isLiveMode {
-                await library.loadRanking(period)
+                await library.loadRanking(period, date: selectedDate)
             }
         }
-        .navigationTitle("排行榜").background(.canvas)
+        .onChange(of: showR18Modes) { _, enabled in
+            if !enabled && period.isR18 {
+                period = .day
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    showDateSheet = true
+                } label: {
+                    Label(
+                        selectedDate == nil ? "历史日期" : "已选历史日期",
+                        systemImage: selectedDate == nil ? "calendar" : "calendar.badge.clock"
+                    )
+                }
+                .accessibilityIdentifier("rankingDateButton")
+
+                Menu {
+                    Toggle("显示 R-18 榜单", isOn: $showR18Modes)
+                        .accessibilityIdentifier("rankingR18Toggle")
+                    if selectedDate != nil {
+                        Button("回到最新榜单", systemImage: "arrow.uturn.backward") {
+                            selectedDate = nil
+                        }
+                    }
+                } label: {
+                    Label("榜单选项", systemImage: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("rankingOptionsMenu")
+            }
+        }
+        .sheet(isPresented: $showDateSheet) {
+            RankingDatePickerSheet(selectedDate: $selectedDate)
+                .presentationDetents([.medium, .large])
+        }
+        .navigationTitle("排行榜")
+        .background(.canvas)
+    }
+}
+
+private struct RankingDatePickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selectedDate: Date?
+    @State private var draftDate: Date
+
+    private static var latestSelectableDate: Date {
+        Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+    }
+
+    init(selectedDate: Binding<Date?>) {
+        _selectedDate = selectedDate
+        _draftDate = State(initialValue: selectedDate.wrappedValue ?? Self.latestSelectableDate)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                DatePicker(
+                    "选择榜单日期",
+                    selection: $draftDate,
+                    in: ...Self.latestSelectableDate,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .padding(.horizontal)
+
+                if selectedDate != nil {
+                    Button("恢复查看最新榜单", role: .destructive) {
+                        selectedDate = nil
+                        dismiss()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 8)
+            .navigationTitle("历史排行榜日期")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("确定") {
+                        selectedDate = draftDate
+                        dismiss()
+                    }
+                    .bold()
+                    .accessibilityIdentifier("confirmRankingDateButton")
+                }
+            }
+        }
     }
 }
