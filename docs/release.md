@@ -32,3 +32,8 @@ out=$(mktemp -d)
 2. 附上 `Shizuku-<版本>-iOS.ipa` 与 `SHA256SUMS.txt`。
 3. Release 说明需包含：中文更新说明、签名状态（未签名，需自行签名侧载）和对应提交号。
 4. 核对远端标签指向构建提交，回下载 IPA 与 `SHA256SUMS.txt` 做逐字节 / SHA256 校验，确认无误后清理临时目录。
+5. 发布正式 Release 后，`.github/workflows/update-altstore-source.yml` 会自动更新 `altstore` 分支的 `apps.json`，订阅源地址：
+
+```text
+https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json
+```

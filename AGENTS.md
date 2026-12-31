@@ -32,4 +32,5 @@
 - **版本递增**：每次发布前仅执行一次 `./scripts/bump-shizuku-version.sh patch|minor|major`，提交后再从同一干净提交构建。重复构建不改版本号，不把提交哈希拼进版本号和文件名。
 - **打包与校验**：运行 `./scripts/build-ios-ipa.sh "$out"` 生成未签名 `arm64` IPA（`Shizuku-<版本>-iOS.ipa`），并在同一目录生成且验证 `SHA256SUMS.txt`。
 - **GitHub Release**：从干净提交构建并推送到 `main` 后，以 `shizuku-v<版本>` 为唯一标签创建正式 Latest Release（标题 `Shizuku v<版本>`），附上 `Shizuku-<版本>-iOS.ipa`、`SHA256SUMS.txt`、中文更新说明、签名状态（未签名，需自行签名侧载）和提交号；核对精确标签并回下载逐字节校验后清理临时目录。
+- **AltStore 订阅源**：`altstore` 孤立分支承载 `apps.json` 与 `icon.png`（订阅地址 `https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json`），由 `.github/workflows/update-altstore-source.yml` 在每次 Release 发布/编辑/删除时调用 `scripts/update-altstore-source.py` 自动同步。
 - 不要提交临时构建产物（`.buildTmp/`、`DerivedData/`、`*.ipa`、`*.xcresult` 等）。

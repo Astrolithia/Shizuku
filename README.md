@@ -2,6 +2,16 @@
 
 基于 SwiftUI（iOS 26+ Liquid Glass）构建的第三方 Pixiv 客户端，视觉与交互延续 Shiori 的产品风格。
 
+## 安装与自动更新（iOS）
+
+通过订阅源在 iOS 上安装与自动获取更新（支持 LCSign、AltStore、SideStore、Feather、LiveContainer 等）：
+
+```text
+https://raw.githubusercontent.com/Astrolithia/Shizuku/altstore/apps.json
+```
+
+也可以在 [GitHub Releases](https://github.com/Astrolithia/Shizuku/releases) 下载未签名 IPA 自行签名侧载（需 iOS 26.0+）。
+
 ## 已实现功能
 
 - **Pixiv OAuth 2.0（PKCE S256）登录**：通过 Apple 原生 `ASWebAuthenticationSession` 完成 `pixiv://account/login` 授权回调，支持 Refresh Token 备用登录、iOS Keychain 安全持久化与令牌自动刷新（含并发刷新去重与 OAuth 失效自动重试）
