@@ -126,6 +126,7 @@ struct ArtistProfileView: View {
             Spacer(minLength: 8)
 
             followControls
+                .layoutPriority(1)
         }
     }
 
@@ -171,6 +172,8 @@ struct ArtistProfileView: View {
                             : "plus"
                     )
                     .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .foregroundStyle(.canvas)

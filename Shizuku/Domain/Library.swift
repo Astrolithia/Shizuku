@@ -53,6 +53,18 @@ final class Library {
     private(set) var trendingTopics: [TrendingTopic] = []
     private(set) var trendingLoading = false
 
+    private(set) var spotlightArticles: [SpotlightArticle] = []
+    private(set) var spotlightNextURL: URL?
+    private(set) var spotlightLoading = false
+    private(set) var spotlightPaging = false
+    private(set) var spotlightError: String?
+
+    private(set) var recommendedUsers: [UserPreviewItem] = []
+    private(set) var recommendedUsersNextURL: URL?
+    private(set) var recommendedUsersLoading = false
+    private(set) var recommendedUsersPaging = false
+    private(set) var recommendedUsersError: String?
+
     private(set) var liveBookmarks: Set<Int> = []
     private(set) var liveFollowingArtistIDs: Set<Int> = []
     private(set) var liveFollowVisibilityByUserID: [Int: PixivVisibility] = [:]
@@ -242,6 +254,16 @@ final class Library {
 
         trendingTopics = []
         trendingLoading = false
+        spotlightArticles = []
+        spotlightNextURL = nil
+        spotlightLoading = false
+        spotlightPaging = false
+        spotlightError = nil
+        recommendedUsers = []
+        recommendedUsersNextURL = nil
+        recommendedUsersLoading = false
+        recommendedUsersPaging = false
+        recommendedUsersError = nil
         liveBookmarks = []
         liveFollowingArtistIDs = []
         liveFollowVisibilityByUserID = [:]
@@ -330,6 +352,161 @@ final class Library {
             let merged = (discoverWorks[kind] ?? []) + page.works
             discoverWorks[kind] = deduplicated(merged)
             discoverNextURL[kind] = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Spotlight & Recommended Users (M4)
+
+    var offlineSpotlightArticles: [SpotlightArticle] {
+        [
+            SpotlightArticle(
+                id: 9101,
+                title: "盛夏海风与蓝色时刻 · 海岸线插画特辑",
+                category: "illustration",
+                subcategoryLabel: "插画特辑",
+                thumbnail: .asset("midsummer"),
+                articleURL: URL(string: "https://www.pixivision.net/zh/a/9101")!,
+                publishDate: "7 月 27 日",
+                summary: "收录以盛夏海岸、电线剪影与蓝调夜空为主题的三幅离线示例插画，支持站内点击直达作品详情与画师主页。",
+                sampleWorkIDs: [101, 103, 108]
+            ),
+            SpotlightArticle(
+                id: 9102,
+                title: "黄昏街道与灯火余晖 · 城市光影特辑",
+                category: "illustration",
+                subcategoryLabel: "风景特辑",
+                thumbnail: .asset("ember"),
+                articleURL: URL(string: "https://www.pixivision.net/zh/a/9102")!,
+                publishDate: "7 月 26 日",
+                summary: "精选放学后橘红色街道、薄明与灯火光影作品，展示黄昏时分的温暖氛围。",
+                sampleWorkIDs: [102, 107, 110]
+            ),
+            SpotlightArticle(
+                id: 9103,
+                title: "樱花与花田的季节来信 · 春夏植物特辑",
+                category: "illustration",
+                subcategoryLabel: "主题特辑",
+                thumbnail: .asset("bloom"),
+                articleURL: URL(string: "https://www.pixivision.net/zh/a/9103")!,
+                publishDate: "7 月 24 日",
+                summary: "从樱花飘落到风吹花田，收集轻盈通透的自然色彩练习。",
+                sampleWorkIDs: [104, 105, 109, 111]
+            )
+        ]
+    }
+
+    var displayedSpotlightArticles: [SpotlightArticle] {
+        isLiveMode ? spotlightArticles : offlineSpotlightArticles
+    }
+
+    var offlineRecommendedUsers: [UserPreviewItem] {
+        catalogArtistNames().enumerated().map { idx, name in
+            let works = catalog.works.filter { $0.artist == name }
+            return UserPreviewItem(
+                id: 7500 + idx,
+                name: name,
+                account: name.lowercased(),
+                avatar: works.first?.avatar ?? works.first?.media,
+                isFollowed: following.contains(name),
+                works: Array(works.prefix(3))
+            )
+        }
+    }
+
+    var displayedRecommendedUsers: [UserPreviewItem] {
+        isLiveMode ? recommendedUsers : offlineRecommendedUsers
+    }
+
+    var discoverTagTopics: [TrendingTopic] {
+        if isLiveMode, !trendingTopics.isEmpty {
+            return Array(trendingTopics.prefix(12))
+        }
+        let defaults = ["夏天", "海边", "星空", "蓝天", "黄昏", "樱花", "花田", "街道"]
+        return defaults.compactMap { tag in
+            guard let work = catalog.works.first(where: { $0.tags.contains(tag) }) else { return nil }
+            return TrendingTopic(tag: tag, displayName: tag, media: work.media)
+        }
+    }
+
+    func loadSpotlightArticles(force: Bool = false) async {
+        guard isLiveMode else { return }
+        if !force, !spotlightArticles.isEmpty { return }
+        guard !spotlightLoading else { return }
+
+        spotlightLoading = true
+        spotlightError = nil
+        defer { spotlightLoading = false }
+
+        do {
+            let page = try await api.spotlightArticles(category: "all")
+            var seen: Set<Int> = []
+            spotlightArticles = page.articles.filter { seen.insert($0.id).inserted }
+            spotlightNextURL = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            spotlightError = error.localizedDescription
+        }
+    }
+
+    func loadMoreSpotlightArticles() async {
+        guard isLiveMode, let nextURL = spotlightNextURL, !spotlightPaging, !spotlightLoading else { return }
+        spotlightPaging = true
+        defer { spotlightPaging = false }
+
+        do {
+            let page = try await api.nextSpotlightArticlesPage(url: nextURL)
+            var seen = Set(spotlightArticles.map(\.id))
+            spotlightArticles.append(contentsOf: page.articles.filter { seen.insert($0.id).inserted })
+            spotlightNextURL = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    func loadRecommendedUsers(force: Bool = false) async {
+        guard isLiveMode else { return }
+        if !force, !recommendedUsers.isEmpty { return }
+        guard !recommendedUsersLoading else { return }
+
+        recommendedUsersLoading = true
+        recommendedUsersError = nil
+        defer { recommendedUsersLoading = false }
+
+        do {
+            let page = try await api.recommendedUsers()
+            for item in page.users where item.isFollowed {
+                liveFollowingArtistIDs.insert(item.id)
+            }
+            var seen: Set<Int> = []
+            recommendedUsers = page.users.filter { seen.insert($0.id).inserted }
+            recommendedUsersNextURL = page.nextURL
+        } catch is CancellationError {
+            return
+        } catch {
+            recommendedUsersError = error.localizedDescription
+        }
+    }
+
+    func loadMoreRecommendedUsers() async {
+        guard isLiveMode, let nextURL = recommendedUsersNextURL, !recommendedUsersPaging, !recommendedUsersLoading else { return }
+        recommendedUsersPaging = true
+        defer { recommendedUsersPaging = false }
+
+        do {
+            let page = try await api.nextUserConnectionsPage(url: nextURL)
+            for item in page.users where item.isFollowed {
+                liveFollowingArtistIDs.insert(item.id)
+            }
+            var seen = Set(recommendedUsers.map(\.id))
+            recommendedUsers.append(contentsOf: page.users.filter { seen.insert($0.id).inserted })
+            recommendedUsersNextURL = page.nextURL
         } catch is CancellationError {
             return
         } catch {

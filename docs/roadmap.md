@@ -34,9 +34,9 @@
 - [x] 用户搜索（`/v1/search/user`）与作品 / 画师 ID 直达
 - [x] 排行榜补全（历史日期选择、男女向 / AI / R-18 榜单模式）
 
-### M4 · 发现页特辑与推荐画师
-- [ ] Pixivision 特辑（`/v1/spotlight/articles` 列表与站内文章阅读，支持跳转作品/画师）
-- [ ] 推荐画师页（`/v1/user/recommended`）与按标签推荐
+### M4 · 发现页特辑与推荐画师（已完成）
+- [x] Pixivision 特辑（`/v1/spotlight/articles` 列表与站内文章阅读，支持跳转作品/画师）
+- [x] 推荐画师页（`/v1/user/recommended`）与按标签推荐
 
 ### M5 · 漫画系列与小说模块
 - [ ] 漫画系列目录（`/v1/illust/series`）与追更列表（`/v1/watchlist/manga`）

@@ -102,6 +102,9 @@ private final class StubPixivService: PixivServiceProtocol, @unchecked Sendable 
     func illustrationDetail(illustID: Int) async throws -> Artwork {
         Self.makeWork(id: illustID, title: "Detail \(illustID)")
     }
+    func spotlightArticles(category: String) async throws -> SpotlightPage { .empty }
+    func nextSpotlightArticlesPage(url: URL) async throws -> SpotlightPage { .empty }
+    func recommendedUsers() async throws -> UserPreviewPage { .empty }
     func trendingTags() async throws -> [TrendingTopic] { [] }
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata {
         UgoiraMetadata(

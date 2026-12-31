@@ -14,6 +14,9 @@ protocol PixivServiceProtocol: Sendable {
     func searchAutocomplete(query: String) async throws -> [SearchSuggestion]
     func searchUsers(query: String) async throws -> UserPreviewPage
     func illustrationDetail(illustID: Int) async throws -> Artwork
+    func spotlightArticles(category: String) async throws -> SpotlightPage
+    func nextSpotlightArticlesPage(url: URL) async throws -> SpotlightPage
+    func recommendedUsers() async throws -> UserPreviewPage
     func trendingTags() async throws -> [TrendingTopic]
     func ugoiraMetadata(illustID: Int) async throws -> UgoiraMetadata
     func userDetail(userID: Int) async throws -> ArtistProfile
@@ -41,6 +44,10 @@ extension PixivServiceProtocol {
 
     func followingFeed() async throws -> FeedPage {
         try await followingFeed(scope: .all)
+    }
+
+    func spotlightArticles() async throws -> SpotlightPage {
+        try await spotlightArticles(category: "all")
     }
 
     func bookmarks(userID: Int) async throws -> FeedPage {
@@ -250,6 +257,30 @@ final class PixivAPIClient: PixivServiceProtocol, @unchecked Sendable {
             throw PixivAPIError.decoding("该作品已被屏蔽或缺少有效图片信息")
         }
         return artwork
+    }
+
+    func spotlightArticles(category: String) async throws -> SpotlightPage {
+        let response: PixivSpotlightResponseDTO = try await get(
+            "/v1/spotlight/articles",
+            query: [
+                ("category", category),
+                ("filter", "for_ios")
+            ]
+        )
+        return response.toSpotlightPage()
+    }
+
+    func nextSpotlightArticlesPage(url: URL) async throws -> SpotlightPage {
+        let response: PixivSpotlightResponseDTO = try await get(url: url)
+        return response.toSpotlightPage()
+    }
+
+    func recommendedUsers() async throws -> UserPreviewPage {
+        let response: PixivUserPreviewResponseDTO = try await get(
+            "/v1/user/recommended",
+            query: [("filter", "for_ios")]
+        )
+        return response.toUserPreviewPage()
     }
 
     func trendingTags() async throws -> [TrendingTopic] {

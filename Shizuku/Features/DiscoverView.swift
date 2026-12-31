@@ -3,6 +3,10 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(Library.self) private var library
     @State private var selected: DiscoverFeedKind = .recommended
+    @State private var selectedTag: String?
+    @State private var tagWorks: [Artwork] = []
+    @State private var tagLoading = false
+    @State private var tagError: String?
     @State private var index = 0
     @AppStorage("grid.columns") private var columns = 3
 
@@ -12,9 +16,13 @@ struct DiscoverView: View {
         .recommended, .illustration, .manga, .novel, .spotlight, .latest
     ]
 
+    private var heroSourceKind: DiscoverFeedKind {
+        selected == .spotlight ? .recommended : selected
+    }
+
     private var activeWorks: [Artwork] {
         if library.isLiveMode {
-            return library.discoverWorks[selected] ?? []
+            return library.discoverWorks[heroSourceKind] ?? []
         }
         return library.catalog.works
     }
@@ -34,10 +42,8 @@ struct DiscoverView: View {
         switch selected {
         case .recommended:
             return works.filter { $0.id != works[featuredIndex].id }
-        case .manga, .novel:
+        case .manga, .novel, .spotlight:
             return []
-        case .spotlight:
-            return works.filter { $0.tags.contains("海边") }
         case .illustration:
             return works.sorted { $0.artist < $1.artist }
         case .latest:
@@ -53,6 +59,10 @@ struct DiscoverView: View {
         library.isLiveMode ? library.discoverError[selected] : nil
     }
 
+    private var showsTagStrip: Bool {
+        selected == .recommended || selected == .illustration
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -65,11 +75,7 @@ struct DiscoverView: View {
                         ),
                         isLiveMode: library.isLiveMode,
                         onRefresh: {
-                            if library.isLiveMode {
-                                Task { await library.loadDiscover(selected, force: true) }
-                            } else {
-                                index = (featuredIndex + 1) % activeWorks.count
-                            }
+                            Task { await refreshActiveSection() }
                         },
                         onOpenAccount: onOpenAccount
                     )
@@ -80,10 +86,16 @@ struct DiscoverView: View {
                 Chips(labels: categories.map(\.rawValue), selected: selected.rawValue) { raw in
                     if let next = DiscoverFeedKind(rawValue: raw) {
                         selected = next
+                        selectedTag = nil
                         index = 0
                     }
                 }
                 .padding(.vertical, 12)
+
+                if showsTagStrip && !library.discoverTagTopics.isEmpty {
+                    discoverTagStrip
+                        .padding(.bottom, 12)
+                }
 
                 bodyContent
 
@@ -91,15 +103,31 @@ struct DiscoverView: View {
             }
         }
         .refreshable {
-            if library.isLiveMode {
-                await library.loadDiscover(selected, force: true)
-            }
+            await refreshActiveSection()
         }
         .task(id: "\(library.isLiveMode)-\(selected.rawValue)") {
             index = 0
-            if library.isLiveMode {
+            guard library.isLiveMode else { return }
+            switch selected {
+            case .spotlight:
+                async let spotlightTask: Void = library.loadSpotlightArticles()
+                async let heroTask: Void = library.loadDiscover(.recommended)
+                _ = await (spotlightTask, heroTask)
+            case .recommended:
+                async let feedTask: Void = library.loadDiscover(.recommended)
+                async let artistsTask: Void = library.loadRecommendedUsers()
+                async let tagsTask: Void = library.loadTrendingTopics()
+                _ = await (feedTask, artistsTask, tagsTask)
+            case .illustration:
+                async let feedTask: Void = library.loadDiscover(.illustration)
+                async let tagsTask: Void = library.loadTrendingTopics()
+                _ = await (feedTask, tagsTask)
+            default:
                 await library.loadDiscover(selected)
             }
+        }
+        .task(id: "\(library.isLiveMode)-\(selectedTag ?? "")") {
+            await loadSelectedTagFeed()
         }
         .background(.canvas)
         .ignoresSafeArea(edges: .top)
@@ -108,7 +136,11 @@ struct DiscoverView: View {
 
     @ViewBuilder
     private var bodyContent: some View {
-        if isLoading && activeWorks.isEmpty {
+        if selected == .spotlight {
+            spotlightSection
+        } else if let selectedTag, showsTagStrip {
+            tagRecommendedSection(tag: selectedTag)
+        } else if isLoading && activeWorks.isEmpty {
             ProgressView("正在加载 Pixiv 推荐…")
                 .padding(.vertical, 72)
         } else if let currentError, activeWorks.isEmpty {
@@ -127,19 +159,24 @@ struct DiscoverView: View {
             ContentUnavailableView(
                 "暂未接入小说流",
                 systemImage: "books.vertical",
-                description: Text(library.isLiveMode ? "当前已接入插画、漫画与新作接口，小说阅读将在后续版本补充。" : "当前为离线预览，仅提供插画。")
+                description: Text(library.isLiveMode ? "当前已接入插画、漫画、特辑与新作接口，小说阅读将在 M5 补充。" : "当前为离线预览，仅提供插画与特辑。")
             )
             .padding(.vertical, 36)
         } else if gridEntries.isEmpty {
             ContentUnavailableView(
                 "暂无\(selected.rawValue)内容",
                 systemImage: "photo.on.rectangle.angled",
-                description: Text(library.isLiveMode ? "下拉刷新或切换其他分类试试。" : "当前为离线预览，仅提供插画。")
+                description: Text(library.isLiveMode ? "下拉刷新或切换其他分类试试。" : "当前为离线预览，仅提供插画与特辑。")
             )
             .padding(.vertical, 36)
         } else {
+            if selected == .recommended {
+                recommendedArtistsPreviewStrip
+                    .padding(.bottom, 12)
+            }
+
             GridHeading(
-                title: selected == .recommended ? "为你推荐" : (selected == .spotlight && !library.isLiveMode ? "海边特辑" : selected.rawValue),
+                title: selected == .recommended ? "为你推荐" : selected.rawValue,
                 columns: $columns
             )
             ArtworkGrid(
@@ -150,6 +187,217 @@ struct DiscoverView: View {
                     Task { await library.loadMoreDiscover(selected) }
                 } : nil
             )
+        }
+    }
+
+    private var discoverTagStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                discoverTagPill(title: "全部推荐", isSelected: selectedTag == nil, id: "discoverTag-all") {
+                    selectedTag = nil
+                }
+                ForEach(library.discoverTagTopics) { topic in
+                    discoverTagPill(
+                        title: "#\(topic.displayName)",
+                        isSelected: selectedTag == topic.tag,
+                        id: "discoverTag-\(topic.tag)"
+                    ) {
+                        selectedTag = (selectedTag == topic.tag) ? nil : topic.tag
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func discoverTagPill(
+        title: String,
+        isSelected: Bool,
+        id: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .foregroundStyle(isSelected ? Color.canvas : Color.primary)
+                .background {
+                    if isSelected {
+                        Capsule().fill(.primary)
+                    } else {
+                        Capsule().fill(.thinMaterial).stroke(.quaternary)
+                    }
+                }
+                .frame(minHeight: 34)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder
+    private var recommendedArtistsPreviewStrip: some View {
+        let artists = library.displayedRecommendedUsers
+        if !artists.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("推荐画师").font(.title3.bold())
+                    Spacer()
+                    NavigationLink(value: RecommendedArtistsRoute()) {
+                        HStack(spacing: 4) {
+                            Text("查看全部")
+                            Image(systemName: "chevron.right").font(.caption2.bold())
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("openRecommendedArtists")
+                }
+                .padding(.horizontal, 18)
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 12) {
+                        ForEach(artists.prefix(10)) { item in
+                            NavigationLink(value: item.route) {
+                                VStack(spacing: 6) {
+                                    Group {
+                                        if let avatar = item.avatar {
+                                            CroppedImage(media: avatar)
+                                        } else {
+                                            Circle()
+                                                .fill(.quaternary)
+                                                .overlay {
+                                                    Text(String(item.name.prefix(1)))
+                                                        .font(.headline)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                        }
+                                    }
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(.circle)
+                                    .overlay { Circle().strokeBorder(.quaternary, lineWidth: 0.8) }
+
+                                    Text(item.name)
+                                        .font(.caption.bold())
+                                        .lineLimit(1)
+                                        .frame(width: 68)
+                                }
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 6)
+                                .background(.thinMaterial, in: .rect(cornerRadius: 14))
+                                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 0.5) }
+                                .contentShape(.rect(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("recommendedArtist-\(item.id)")
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tagRecommendedSection(tag: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("#\(tag) 推荐").font(.title3.bold())
+                Spacer()
+                NavigationLink(value: tag) {
+                    HStack(spacing: 4) {
+                        Text("探索更多")
+                        Image(systemName: "chevron.right").font(.caption2.bold())
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("discoverTagMoreButton")
+            }
+            .padding(.horizontal, 18)
+
+            if tagLoading && tagWorks.isEmpty {
+                ProgressView("正在加载 #\(tag) 推荐…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+            } else if let tagError, tagWorks.isEmpty {
+                ContentUnavailableView {
+                    Label("加载失败", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(tagError)
+                } actions: {
+                    Button("重试") { Task { await loadSelectedTagFeed() } }
+                        .buttonStyle(.glass)
+                }
+                .padding(.vertical, 36)
+            } else if tagWorks.isEmpty {
+                ContentUnavailableView("暂无 #\(tag) 相关作品", systemImage: "tag")
+                    .padding(.vertical, 36)
+            } else {
+                ArtworkGrid(works: tagWorks, columns: columns)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var spotlightSection: some View {
+        let articles = library.displayedSpotlightArticles
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Pixivision 特辑").font(.title3.bold())
+                Spacer()
+                if !library.isLiveMode {
+                    Text("离线示例").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 18)
+
+            if library.isLiveMode && library.spotlightLoading && articles.isEmpty {
+                ProgressView("正在加载 Pixivision 特辑…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 60)
+            } else if library.isLiveMode, let error = library.spotlightError, articles.isEmpty {
+                ContentUnavailableView {
+                    Label("加载特辑失败", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("重试") {
+                        Task { await library.loadSpotlightArticles(force: true) }
+                    }
+                    .buttonStyle(.glass)
+                }
+                .padding(.vertical, 40)
+            } else if articles.isEmpty {
+                ContentUnavailableView("暂无特辑文章", systemImage: "newspaper")
+                    .padding(.vertical, 40)
+            } else {
+                LazyVStack(spacing: 14) {
+                    ForEach(Array(articles.enumerated()), id: \.element.id) { idx, article in
+                        NavigationLink(value: article) {
+                            SpotlightArticleCard(article: article)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("spotlightArticle-\(article.id)")
+                        .onAppear {
+                            if library.isLiveMode && idx >= max(articles.count - 3, 0) {
+                                Task { await library.loadMoreSpotlightArticles() }
+                            }
+                        }
+                    }
+
+                    if library.isLiveMode && library.spotlightPaging {
+                        ProgressView()
+                            .padding(.vertical, 10)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
         }
     }
 
@@ -180,7 +428,7 @@ struct DiscoverView: View {
             DiscoverTopControls(
                 isSignedIn: library.isLiveMode,
                 onRefresh: {
-                    Task { await library.loadDiscover(selected, force: true) }
+                    Task { await refreshActiveSection() }
                 },
                 onOpenAccount: onOpenAccount
             )
@@ -188,6 +436,104 @@ struct DiscoverView: View {
         .padding(.horizontal, 18)
         .padding(.top, 64)
         .padding(.bottom, 8)
+    }
+
+    @MainActor
+    private func refreshActiveSection() async {
+        guard library.isLiveMode else {
+            if !activeWorks.isEmpty {
+                index = (featuredIndex + 1) % activeWorks.count
+            }
+            return
+        }
+        if selected == .spotlight {
+            await library.loadSpotlightArticles(force: true)
+        } else if selectedTag != nil {
+            await loadSelectedTagFeed()
+        } else {
+            await library.loadDiscover(selected, force: true)
+            if selected == .recommended {
+                await library.loadRecommendedUsers(force: true)
+                await library.loadTrendingTopics(force: true)
+            }
+        }
+    }
+
+    @MainActor
+    private func loadSelectedTagFeed() async {
+        guard let tag = selectedTag, !tag.isEmpty else {
+            tagWorks = []
+            tagError = nil
+            return
+        }
+        tagLoading = true
+        tagError = nil
+        defer { tagLoading = false }
+
+        do {
+            let preview = (try? await library.searchPopularPreview(term: tag)) ?? []
+            let page = try await library.searchWorks(term: tag)
+            var seen: Set<Int> = []
+            tagWorks = (preview + page.works).filter { seen.insert($0.id).inserted }
+        } catch is CancellationError {
+            return
+        } catch {
+            tagError = error.localizedDescription
+        }
+    }
+}
+
+private struct SpotlightArticleCard: View {
+    let article: SpotlightArticle
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay {
+                        if let thumb = article.thumbnail {
+                            CroppedImage(media: thumb)
+                        } else {
+                            Rectangle().fill(.quaternary)
+                        }
+                    }
+
+                Text(article.subcategoryLabel)
+                    .font(.caption2.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.6), in: .capsule)
+                    .padding(10)
+            }
+            .clipped()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(article.title)
+                    .font(.headline)
+                    .lineLimit(2)
+
+                HStack {
+                    if !article.publishDate.isEmpty {
+                        Text(article.publishDate)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Label("阅读特辑", systemImage: "chevron.right")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+        }
+        .background(.regularMaterial, in: .rect(cornerRadius: 18))
+        .clipShape(.rect(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary, lineWidth: 0.6) }
+        .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+        .contentShape(.rect(cornerRadius: 18))
     }
 }
 
@@ -287,7 +633,7 @@ private struct FeaturedArtwork: View {
                         stops: [
                             .init(color: .clear, location: 0.32),
                             .init(color: Color.canvas.opacity(0.83), location: 0.62),
-                            .init(color: .canvas, location: 0.87)
+                            .init(color: Color.canvas, location: 0.87)
                         ],
                         startPoint: .top,
                         endPoint: .bottom

@@ -168,6 +168,31 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
     }
 
+    func testSpotlightAndRecommendedArtists() {
+        let app = launch()
+
+        // 1. Recommended artists page from Discover
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: end)
+
+        tap(app, "openRecommendedArtists")
+        XCTAssertTrue(app.navigationBars["推荐画师"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 2. Discover tag recommendation filter
+        tap(app, "discoverTag-星空")
+        XCTAssertTrue(app.buttons["discoverTagMoreButton"].waitForExistence(timeout: 5))
+        tap(app, "discoverTag-all")
+
+        // 3. Pixivision Spotlight tab -> open article -> jump to artwork detail
+        tap(app, "特辑")
+        tap(app, "spotlightArticle-9101")
+        XCTAssertTrue(app.staticTexts["spotlightArticleTitle"].waitForExistence(timeout: 5))
+        tap(app, "spotlightWork-101")
+        XCTAssertTrue(app.buttons["follow"].waitForExistence(timeout: 5))
+    }
+
     private func tap(_ app: XCUIApplication, _ identifier: String) {
         let element = app.buttons[identifier].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 5), "Missing: \(identifier)")
