@@ -1,6 +1,16 @@
 import Foundation
 import Observation
 
+struct BookmarkFeedKey: Hashable, Sendable {
+    let visibility: PixivVisibility
+    let tag: String?
+
+    var cacheKey: String {
+        let tagPart = tag.map { "_\($0)" } ?? "_all"
+        return "bookmarks_\(visibility.rawValue)\(tagPart)"
+    }
+}
+
 @MainActor
 @Observable
 final class Library {
@@ -8,6 +18,9 @@ final class Library {
     let auth: AuthSession
     private let api: any PixivServiceProtocol
     private let defaults: UserDefaults
+    private let feedCache: any FeedSnapshotCaching
+    private var cacheEpoch = 0
+    private var lastCacheNamespace: String?
 
     // Local offline preview state (persisted in UserDefaults)
     private(set) var bookmarks: Set<Int>
@@ -27,6 +40,10 @@ final class Library {
     private(set) var discoverLoading: Set<DiscoverFeedKind> = []
     private(set) var discoverPaging: Set<DiscoverFeedKind> = []
     private(set) var discoverError: [DiscoverFeedKind: String] = [:]
+    private(set) var discoverPagingError: [DiscoverFeedKind: String] = [:]
+    private var discoverFreshKinds: Set<DiscoverFeedKind> = []
+    private var discoverGeneration: [DiscoverFeedKind: Int] = [:]
+    private var discoverPagingGeneration: [DiscoverFeedKind: Int] = [:]
 
     private(set) var rankingWorks: [RankingPeriod: [Artwork]] = [:]
     private(set) var rankingWorksByKey: [RankingQueryKey: [Artwork]] = [:]
@@ -34,23 +51,50 @@ final class Library {
     private(set) var rankingLoadingKeys: Set<RankingQueryKey> = []
     private(set) var rankingPagingKeys: Set<RankingQueryKey> = []
     private(set) var rankingErrorByKey: [RankingQueryKey: String] = [:]
+    private(set) var rankingPagingErrorByKey: [RankingQueryKey: String] = [:]
+    private var rankingFreshKeys: Set<RankingQueryKey> = []
+    private var rankingGeneration: [RankingQueryKey: Int] = [:]
+    private var rankingPagingGeneration: [RankingQueryKey: Int] = [:]
 
     private(set) var followingScope: FollowingFeedScope = .all
-    private(set) var followingFeed: [Artwork] = []
-    private(set) var followingNextURL: URL?
-    private(set) var followingLoading = false
-    private(set) var followingPaging = false
-    private(set) var followingError: String?
+    private(set) var followingFeedByScope: [FollowingFeedScope: [Artwork]] = [:]
+    private(set) var followingNextURLByScope: [FollowingFeedScope: URL] = [:]
+    private(set) var followingLoadingScopes: Set<FollowingFeedScope> = []
+    private(set) var followingPagingScopes: Set<FollowingFeedScope> = []
+    private(set) var followingErrorByScope: [FollowingFeedScope: String] = [:]
+    private(set) var followingPagingErrorByScope: [FollowingFeedScope: String] = [:]
+    private var followingFreshScopes: Set<FollowingFeedScope> = []
+    private var followingGeneration: [FollowingFeedScope: Int] = [:]
+    private var followingPagingGeneration: [FollowingFeedScope: Int] = [:]
+
+    var followingFeed: [Artwork] { followingFeedByScope[followingScope] ?? [] }
+    var followingNextURL: URL? { followingNextURLByScope[followingScope] }
+    var followingLoading: Bool { followingLoadingScopes.contains(followingScope) }
+    var followingPaging: Bool { followingPagingScopes.contains(followingScope) }
+    var followingError: String? { followingErrorByScope[followingScope] }
 
     private(set) var bookmarkVisibility: PixivVisibility = .public
     private(set) var selectedBookmarkTag: String?
-    private(set) var bookmarksFeed: [Artwork] = []
-    private(set) var bookmarksNextURL: URL?
-    private(set) var bookmarksLoading = false
-    private(set) var bookmarksPaging = false
-    private(set) var bookmarksError: String?
+    private(set) var bookmarksFeedByKey: [BookmarkFeedKey: [Artwork]] = [:]
+    private(set) var bookmarksNextURLByKey: [BookmarkFeedKey: URL] = [:]
+    private(set) var bookmarksLoadingKeys: Set<BookmarkFeedKey> = []
+    private(set) var bookmarksPagingKeys: Set<BookmarkFeedKey> = []
+    private(set) var bookmarksErrorByKey: [BookmarkFeedKey: String] = [:]
+    private(set) var bookmarksPagingErrorByKey: [BookmarkFeedKey: String] = [:]
+    private var bookmarksFreshKeys: Set<BookmarkFeedKey> = []
+    private var bookmarksGeneration: [BookmarkFeedKey: Int] = [:]
+    private var bookmarksPagingGeneration: [BookmarkFeedKey: Int] = [:]
     private(set) var bookmarkTags: [BookmarkTagCount] = []
     private(set) var bookmarkTagsLoading = false
+
+    private var activeBookmarkKey: BookmarkFeedKey {
+        BookmarkFeedKey(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
+    }
+    var bookmarksFeed: [Artwork] { bookmarksFeedByKey[activeBookmarkKey] ?? [] }
+    var bookmarksNextURL: URL? { bookmarksNextURLByKey[activeBookmarkKey] }
+    var bookmarksLoading: Bool { bookmarksLoadingKeys.contains(activeBookmarkKey) }
+    var bookmarksPaging: Bool { bookmarksPagingKeys.contains(activeBookmarkKey) }
+    var bookmarksError: String? { bookmarksErrorByKey[activeBookmarkKey] }
 
     private(set) var trendingTopics: [TrendingTopic] = []
     private(set) var trendingLoading = false
@@ -89,12 +133,14 @@ final class Library {
         catalog: any ArtworkCatalog,
         auth: AuthSession,
         api: any PixivServiceProtocol,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        feedCache: any FeedSnapshotCaching = InMemoryFeedSnapshotCache()
     ) {
         self.catalog = catalog
         self.auth = auth
         self.api = api
         self.defaults = defaults
+        self.feedCache = feedCache
 
         let savedBookmarks = Set(defaults.array(forKey: "demo.bookmarks") as? [Int] ?? [])
         var initialBookmarkRecords: [Int: OfflineBookmarkRecord]
@@ -238,12 +284,28 @@ final class Library {
         defaults.removeObject(forKey: "demo.recent")
     }
 
+    private var cacheNamespace: String? {
+        guard isLiveMode, let accountID = auth.account?.id, !accountID.isEmpty else { return nil }
+        lastCacheNamespace = accountID
+        return accountID
+    }
+
     func clearLiveCaches() {
+        cacheEpoch += 1
+        if !isLiveMode, let previousNamespace = lastCacheNamespace {
+            feedCache.clear(namespace: previousNamespace)
+            lastCacheNamespace = nil
+        }
+
         discoverWorks = [:]
         discoverNextURL = [:]
         discoverLoading = []
         discoverPaging = []
         discoverError = [:]
+        discoverPagingError = [:]
+        discoverFreshKinds = []
+        discoverGeneration = [:]
+        discoverPagingGeneration = [:]
 
         rankingWorks = [:]
         rankingWorksByKey = [:]
@@ -251,21 +313,33 @@ final class Library {
         rankingLoadingKeys = []
         rankingPagingKeys = []
         rankingErrorByKey = [:]
+        rankingPagingErrorByKey = [:]
+        rankingFreshKeys = []
+        rankingGeneration = [:]
+        rankingPagingGeneration = [:]
 
         followingScope = .all
-        followingFeed = []
-        followingNextURL = nil
-        followingLoading = false
-        followingPaging = false
-        followingError = nil
+        followingFeedByScope = [:]
+        followingNextURLByScope = [:]
+        followingLoadingScopes = []
+        followingPagingScopes = []
+        followingErrorByScope = [:]
+        followingPagingErrorByScope = [:]
+        followingFreshScopes = []
+        followingGeneration = [:]
+        followingPagingGeneration = [:]
 
         bookmarkVisibility = .public
         selectedBookmarkTag = nil
-        bookmarksFeed = []
-        bookmarksNextURL = nil
-        bookmarksLoading = false
-        bookmarksPaging = false
-        bookmarksError = nil
+        bookmarksFeedByKey = [:]
+        bookmarksNextURLByKey = [:]
+        bookmarksLoadingKeys = []
+        bookmarksPagingKeys = []
+        bookmarksErrorByKey = [:]
+        bookmarksPagingErrorByKey = [:]
+        bookmarksFreshKeys = []
+        bookmarksGeneration = [:]
+        bookmarksPagingGeneration = [:]
         bookmarkTags = []
         bookmarkTagsLoading = false
 
@@ -343,23 +417,66 @@ final class Library {
 
     // MARK: - Discover
 
+    func discoverPagingError(for kind: DiscoverFeedKind) -> String? {
+        discoverPagingError[kind]
+    }
+
+    private func discoverCacheKey(for kind: DiscoverFeedKind) -> String {
+        "discover_\(kind.rawValue)"
+    }
+
+    private func hydrateDiscoverFromCacheIfNeeded(_ kind: DiscoverFeedKind) {
+        guard (discoverWorks[kind] ?? []).isEmpty,
+              let namespace = cacheNamespace,
+              let cached = feedCache.load(namespace: namespace, key: discoverCacheKey(for: kind)),
+              !cached.works.isEmpty
+        else { return }
+        ingestStatuses(from: cached.works)
+        discoverWorks[kind] = deduplicated(cached.works)
+        discoverNextURL[kind] = cached.nextURL
+    }
+
     func loadDiscover(_ kind: DiscoverFeedKind, force: Bool = false) async {
         guard isLiveMode else { return }
-        if !force, let existing = discoverWorks[kind], !existing.isEmpty { return }
-        guard !discoverLoading.contains(kind) else { return }
+        hydrateDiscoverFromCacheIfNeeded(kind)
 
+        let hasCached = !(discoverWorks[kind] ?? []).isEmpty
+        if !force, hasCached, discoverFreshKinds.contains(kind) { return }
+        if !force, discoverLoading.contains(kind) { return }
+
+        let epoch = cacheEpoch
+        let nextGen = (discoverGeneration[kind] ?? 0) + 1
+        discoverGeneration[kind] = nextGen
+        discoverPagingGeneration[kind] = (discoverPagingGeneration[kind] ?? 0) + 1
+        discoverPaging.remove(kind)
         discoverLoading.insert(kind)
         discoverError[kind] = nil
-        defer { discoverLoading.remove(kind) }
+        discoverPagingError[kind] = nil
+        defer {
+            if epoch == cacheEpoch, discoverGeneration[kind] == nextGen {
+                discoverLoading.remove(kind)
+            }
+        }
 
         do {
             let page = try await api.recommended(kind: kind)
+            guard epoch == cacheEpoch, discoverGeneration[kind] == nextGen else { return }
             ingestStatuses(from: page.works)
-            discoverWorks[kind] = deduplicated(page.works)
+            let deduped = deduplicated(page.works)
+            discoverWorks[kind] = deduped
             discoverNextURL[kind] = page.nextURL
+            discoverFreshKinds.insert(kind)
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: deduped, nextURL: page.nextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: discoverCacheKey(for: kind)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
+            guard epoch == cacheEpoch, discoverGeneration[kind] == nextGen else { return }
             discoverError[kind] = error.localizedDescription
         }
     }
@@ -371,19 +488,44 @@ final class Library {
               !discoverLoading.contains(kind)
         else { return }
 
+        let epoch = cacheEpoch
+        let feedGen = discoverGeneration[kind] ?? 0
+        let pageGen = (discoverPagingGeneration[kind] ?? 0) + 1
+        discoverPagingGeneration[kind] = pageGen
         discoverPaging.insert(kind)
-        defer { discoverPaging.remove(kind) }
+        discoverPagingError[kind] = nil
+        defer {
+            if epoch == cacheEpoch, discoverPagingGeneration[kind] == pageGen {
+                discoverPaging.remove(kind)
+            }
+        }
 
         do {
             let page = try await api.nextPage(url: nextURL)
+            guard epoch == cacheEpoch,
+                  (discoverGeneration[kind] ?? 0) == feedGen,
+                  discoverPagingGeneration[kind] == pageGen
+            else { return }
             ingestStatuses(from: page.works)
-            let merged = (discoverWorks[kind] ?? []) + page.works
-            discoverWorks[kind] = deduplicated(merged)
-            discoverNextURL[kind] = page.nextURL
+            let merged = deduplicated((discoverWorks[kind] ?? []) + page.works)
+            discoverWorks[kind] = merged
+            let resolvedNextURL = (page.nextURL == nextURL) ? nil : page.nextURL
+            discoverNextURL[kind] = resolvedNextURL
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: merged, nextURL: resolvedNextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: discoverCacheKey(for: kind)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            actionError = error.localizedDescription
+            guard epoch == cacheEpoch,
+                  (discoverGeneration[kind] ?? 0) == feedGen,
+                  discoverPagingGeneration[kind] == pageGen
+            else { return }
+            discoverPagingError[kind] = error.localizedDescription
         }
     }
 
@@ -561,18 +703,55 @@ final class Library {
         rankingErrorByKey[RankingQueryKey(period: period, date: date)]
     }
 
+    func rankingPagingError(for period: RankingPeriod, date: Date? = nil) -> String? {
+        rankingPagingErrorByKey[RankingQueryKey(period: period, date: date)]
+    }
+
+    private func rankingCacheKey(for key: RankingQueryKey) -> String {
+        "ranking_\(key.period.apiMode)_\(key.dateKey ?? "latest")"
+    }
+
+    private func hydrateRankingFromCacheIfNeeded(_ key: RankingQueryKey) {
+        guard (rankingWorksByKey[key] ?? []).isEmpty,
+              let namespace = cacheNamespace,
+              let cached = feedCache.load(namespace: namespace, key: rankingCacheKey(for: key)),
+              !cached.works.isEmpty
+        else { return }
+        ingestStatuses(from: cached.works)
+        let deduped = deduplicated(cached.works)
+        rankingWorksByKey[key] = deduped
+        if key.dateKey == nil {
+            rankingWorks[key.period] = deduped
+        }
+        rankingNextURLByKey[key] = cached.nextURL
+    }
+
     func loadRanking(_ period: RankingPeriod, date: Date? = nil, force: Bool = false) async {
         guard isLiveMode else { return }
         let key = RankingQueryKey(period: period, date: date)
-        if !force, let existing = rankingWorksByKey[key], !existing.isEmpty { return }
-        guard !rankingLoadingKeys.contains(key) else { return }
+        hydrateRankingFromCacheIfNeeded(key)
 
+        let hasCached = !(rankingWorksByKey[key] ?? []).isEmpty
+        if !force, hasCached, rankingFreshKeys.contains(key) { return }
+        if !force, rankingLoadingKeys.contains(key) { return }
+
+        let epoch = cacheEpoch
+        let nextGen = (rankingGeneration[key] ?? 0) + 1
+        rankingGeneration[key] = nextGen
+        rankingPagingGeneration[key] = (rankingPagingGeneration[key] ?? 0) + 1
+        rankingPagingKeys.remove(key)
         rankingLoadingKeys.insert(key)
         rankingErrorByKey[key] = nil
-        defer { rankingLoadingKeys.remove(key) }
+        rankingPagingErrorByKey[key] = nil
+        defer {
+            if epoch == cacheEpoch, rankingGeneration[key] == nextGen {
+                rankingLoadingKeys.remove(key)
+            }
+        }
 
         do {
             let page = try await api.ranking(period: period, date: key.dateKey)
+            guard epoch == cacheEpoch, rankingGeneration[key] == nextGen else { return }
             ingestStatuses(from: page.works)
             let deduped = deduplicated(page.works)
             rankingWorksByKey[key] = deduped
@@ -580,9 +759,18 @@ final class Library {
                 rankingWorks[period] = deduped
             }
             rankingNextURLByKey[key] = page.nextURL
+            rankingFreshKeys.insert(key)
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: deduped, nextURL: page.nextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: rankingCacheKey(for: key)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
+            guard epoch == cacheEpoch, rankingGeneration[key] == nextGen else { return }
             rankingErrorByKey[key] = error.localizedDescription
         }
     }
@@ -595,71 +783,213 @@ final class Library {
               !rankingLoadingKeys.contains(key)
         else { return }
 
+        let epoch = cacheEpoch
+        let feedGen = rankingGeneration[key] ?? 0
+        let pageGen = (rankingPagingGeneration[key] ?? 0) + 1
+        rankingPagingGeneration[key] = pageGen
         rankingPagingKeys.insert(key)
-        defer { rankingPagingKeys.remove(key) }
+        rankingPagingErrorByKey[key] = nil
+        defer {
+            if epoch == cacheEpoch, rankingPagingGeneration[key] == pageGen {
+                rankingPagingKeys.remove(key)
+            }
+        }
 
         do {
             let page = try await api.nextPage(url: nextURL)
+            guard epoch == cacheEpoch,
+                  (rankingGeneration[key] ?? 0) == feedGen,
+                  rankingPagingGeneration[key] == pageGen
+            else { return }
             ingestStatuses(from: page.works)
             let merged = deduplicated((rankingWorksByKey[key] ?? []) + page.works)
             rankingWorksByKey[key] = merged
             if key.dateKey == nil {
                 rankingWorks[period] = merged
             }
-            rankingNextURLByKey[key] = page.nextURL
+            let resolvedNextURL = (page.nextURL == nextURL) ? nil : page.nextURL
+            rankingNextURLByKey[key] = resolvedNextURL
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: merged, nextURL: resolvedNextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: rankingCacheKey(for: key)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            actionError = error.localizedDescription
+            guard epoch == cacheEpoch,
+                  (rankingGeneration[key] ?? 0) == feedGen,
+                  rankingPagingGeneration[key] == pageGen
+            else { return }
+            rankingPagingErrorByKey[key] = error.localizedDescription
         }
     }
 
     // MARK: - Following & Bookmarks
 
+    func followingWorks(for scope: FollowingFeedScope) -> [Artwork] {
+        followingFeedByScope[scope] ?? []
+    }
+
+    func isFollowingLoading(for scope: FollowingFeedScope) -> Bool {
+        followingLoadingScopes.contains(scope)
+    }
+
+    func isFollowingPaging(for scope: FollowingFeedScope) -> Bool {
+        followingPagingScopes.contains(scope)
+    }
+
+    func followingError(for scope: FollowingFeedScope) -> String? {
+        followingErrorByScope[scope]
+    }
+
+    func followingPagingError(for scope: FollowingFeedScope) -> String? {
+        followingPagingErrorByScope[scope]
+    }
+
+    private func followingCacheKey(for scope: FollowingFeedScope) -> String {
+        "following_\(scope.rawValue)"
+    }
+
+    private func hydrateFollowingFromCacheIfNeeded(_ scope: FollowingFeedScope) {
+        guard (followingFeedByScope[scope] ?? []).isEmpty,
+              let namespace = cacheNamespace,
+              let cached = feedCache.load(namespace: namespace, key: followingCacheKey(for: scope)),
+              !cached.works.isEmpty
+        else { return }
+        ingestStatuses(from: cached.works)
+        followingFeedByScope[scope] = deduplicated(cached.works)
+        followingNextURLByScope[scope] = cached.nextURL
+    }
+
     func loadFollowingFeed(scope: FollowingFeedScope? = nil, force: Bool = false) async {
         let targetScope = scope ?? followingScope
-        let scopeChanged = targetScope != followingScope
         followingScope = targetScope
 
         guard isLiveMode else { return }
-        if !force, !scopeChanged, !followingFeed.isEmpty { return }
-        guard !followingLoading else { return }
+        hydrateFollowingFromCacheIfNeeded(targetScope)
 
-        followingLoading = true
-        followingError = nil
-        if scopeChanged {
-            followingFeed = []
-            followingNextURL = nil
+        let hasCached = !(followingFeedByScope[targetScope] ?? []).isEmpty
+        if !force, hasCached, followingFreshScopes.contains(targetScope) { return }
+        if !force, followingLoadingScopes.contains(targetScope) { return }
+
+        let epoch = cacheEpoch
+        let nextGen = (followingGeneration[targetScope] ?? 0) + 1
+        followingGeneration[targetScope] = nextGen
+        followingPagingGeneration[targetScope] = (followingPagingGeneration[targetScope] ?? 0) + 1
+        followingPagingScopes.remove(targetScope)
+        followingLoadingScopes.insert(targetScope)
+        followingErrorByScope[targetScope] = nil
+        followingPagingErrorByScope[targetScope] = nil
+        defer {
+            if epoch == cacheEpoch, followingGeneration[targetScope] == nextGen {
+                followingLoadingScopes.remove(targetScope)
+            }
         }
-        defer { followingLoading = false }
 
         do {
             let page = try await api.followingFeed(scope: targetScope)
+            guard epoch == cacheEpoch, followingGeneration[targetScope] == nextGen else { return }
             ingestStatuses(from: page.works)
-            followingFeed = deduplicated(page.works)
-            followingNextURL = page.nextURL
+            let deduped = deduplicated(page.works)
+            followingFeedByScope[targetScope] = deduped
+            followingNextURLByScope[targetScope] = page.nextURL
+            followingFreshScopes.insert(targetScope)
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: deduped, nextURL: page.nextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: followingCacheKey(for: targetScope)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            followingError = error.localizedDescription
+            guard epoch == cacheEpoch, followingGeneration[targetScope] == nextGen else { return }
+            followingErrorByScope[targetScope] = error.localizedDescription
         }
     }
 
-    func loadMoreFollowingFeed() async {
-        guard isLiveMode, let nextURL = followingNextURL, !followingPaging, !followingLoading else { return }
-        followingPaging = true
-        defer { followingPaging = false }
+    func loadMoreFollowingFeed(scope: FollowingFeedScope? = nil) async {
+        let targetScope = scope ?? followingScope
+        guard isLiveMode,
+              let nextURL = followingNextURLByScope[targetScope],
+              !followingPagingScopes.contains(targetScope),
+              !followingLoadingScopes.contains(targetScope)
+        else { return }
+
+        let epoch = cacheEpoch
+        let feedGen = followingGeneration[targetScope] ?? 0
+        let pageGen = (followingPagingGeneration[targetScope] ?? 0) + 1
+        followingPagingGeneration[targetScope] = pageGen
+        followingPagingScopes.insert(targetScope)
+        followingPagingErrorByScope[targetScope] = nil
+        defer {
+            if epoch == cacheEpoch, followingPagingGeneration[targetScope] == pageGen {
+                followingPagingScopes.remove(targetScope)
+            }
+        }
 
         do {
             let page = try await api.nextPage(url: nextURL)
+            guard epoch == cacheEpoch,
+                  (followingGeneration[targetScope] ?? 0) == feedGen,
+                  followingPagingGeneration[targetScope] == pageGen
+            else { return }
             ingestStatuses(from: page.works)
-            followingFeed = deduplicated(followingFeed + page.works)
-            followingNextURL = page.nextURL
+            let merged = deduplicated((followingFeedByScope[targetScope] ?? []) + page.works)
+            followingFeedByScope[targetScope] = merged
+            let resolvedNextURL = (page.nextURL == nextURL) ? nil : page.nextURL
+            followingNextURLByScope[targetScope] = resolvedNextURL
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: merged, nextURL: resolvedNextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: followingCacheKey(for: targetScope)
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            actionError = error.localizedDescription
+            guard epoch == cacheEpoch,
+                  (followingGeneration[targetScope] ?? 0) == feedGen,
+                  followingPagingGeneration[targetScope] == pageGen
+            else { return }
+            followingPagingErrorByScope[targetScope] = error.localizedDescription
         }
+    }
+
+    func bookmarksWorks(visibility: PixivVisibility, tag: String?) -> [Artwork] {
+        bookmarksFeedByKey[BookmarkFeedKey(visibility: visibility, tag: tag)] ?? []
+    }
+
+    func isBookmarksLoading(visibility: PixivVisibility, tag: String?) -> Bool {
+        bookmarksLoadingKeys.contains(BookmarkFeedKey(visibility: visibility, tag: tag))
+    }
+
+    func isBookmarksPaging(visibility: PixivVisibility, tag: String?) -> Bool {
+        bookmarksPagingKeys.contains(BookmarkFeedKey(visibility: visibility, tag: tag))
+    }
+
+    func bookmarksError(visibility: PixivVisibility, tag: String?) -> String? {
+        bookmarksErrorByKey[BookmarkFeedKey(visibility: visibility, tag: tag)]
+    }
+
+    func bookmarksPagingError(visibility: PixivVisibility, tag: String?) -> String? {
+        bookmarksPagingErrorByKey[BookmarkFeedKey(visibility: visibility, tag: tag)]
+    }
+
+    private func hydrateBookmarksFromCacheIfNeeded(_ key: BookmarkFeedKey) {
+        guard (bookmarksFeedByKey[key] ?? []).isEmpty,
+              let namespace = cacheNamespace,
+              let cached = feedCache.load(namespace: namespace, key: key.cacheKey),
+              !cached.works.isEmpty
+        else { return }
+        ingestStatuses(from: cached.works)
+        bookmarksFeedByKey[key] = deduplicated(cached.works)
+        bookmarksNextURLByKey[key] = cached.nextURL
     }
 
     func loadBookmarksFeed(
@@ -672,48 +1002,105 @@ final class Library {
         case .none: selectedBookmarkTag
         case let .some(explicitTag): explicitTag
         }
-        let filterChanged = targetVisibility != bookmarkVisibility || targetTag != selectedBookmarkTag
         bookmarkVisibility = targetVisibility
         selectedBookmarkTag = targetTag
 
         guard isLiveMode, let userID = auth.userID else { return }
-        if !force, !filterChanged, !bookmarksFeed.isEmpty { return }
-        guard !bookmarksLoading else { return }
+        let key = BookmarkFeedKey(visibility: targetVisibility, tag: targetTag)
+        hydrateBookmarksFromCacheIfNeeded(key)
 
-        bookmarksLoading = true
-        bookmarksError = nil
-        if filterChanged {
-            bookmarksFeed = []
-            bookmarksNextURL = nil
+        let hasCached = !(bookmarksFeedByKey[key] ?? []).isEmpty
+        if !force, hasCached, bookmarksFreshKeys.contains(key) { return }
+        if !force, bookmarksLoadingKeys.contains(key) { return }
+
+        let epoch = cacheEpoch
+        let nextGen = (bookmarksGeneration[key] ?? 0) + 1
+        bookmarksGeneration[key] = nextGen
+        bookmarksPagingGeneration[key] = (bookmarksPagingGeneration[key] ?? 0) + 1
+        bookmarksPagingKeys.remove(key)
+        bookmarksLoadingKeys.insert(key)
+        bookmarksErrorByKey[key] = nil
+        bookmarksPagingErrorByKey[key] = nil
+        defer {
+            if epoch == cacheEpoch, bookmarksGeneration[key] == nextGen {
+                bookmarksLoadingKeys.remove(key)
+            }
         }
-        defer { bookmarksLoading = false }
 
         do {
             let page = try await api.bookmarks(userID: userID, visibility: targetVisibility, tag: targetTag)
+            guard epoch == cacheEpoch, bookmarksGeneration[key] == nextGen else { return }
             ingestStatuses(from: page.works)
-            bookmarksFeed = deduplicated(page.works)
-            bookmarksNextURL = page.nextURL
+            let deduped = deduplicated(page.works)
+            bookmarksFeedByKey[key] = deduped
+            bookmarksNextURLByKey[key] = page.nextURL
+            bookmarksFreshKeys.insert(key)
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: deduped, nextURL: page.nextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: key.cacheKey
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            bookmarksError = error.localizedDescription
+            guard epoch == cacheEpoch, bookmarksGeneration[key] == nextGen else { return }
+            bookmarksErrorByKey[key] = error.localizedDescription
         }
     }
 
-    func loadMoreBookmarksFeed() async {
-        guard isLiveMode, let nextURL = bookmarksNextURL, !bookmarksPaging, !bookmarksLoading else { return }
-        bookmarksPaging = true
-        defer { bookmarksPaging = false }
+    func loadMoreBookmarksFeed(visibility: PixivVisibility? = nil, tag: String?? = nil) async {
+        let targetVisibility = visibility ?? bookmarkVisibility
+        let targetTag: String? = switch tag {
+        case .none: selectedBookmarkTag
+        case let .some(explicitTag): explicitTag
+        }
+        let key = BookmarkFeedKey(visibility: targetVisibility, tag: targetTag)
+        guard isLiveMode,
+              let nextURL = bookmarksNextURLByKey[key],
+              !bookmarksPagingKeys.contains(key),
+              !bookmarksLoadingKeys.contains(key)
+        else { return }
+
+        let epoch = cacheEpoch
+        let feedGen = bookmarksGeneration[key] ?? 0
+        let pageGen = (bookmarksPagingGeneration[key] ?? 0) + 1
+        bookmarksPagingGeneration[key] = pageGen
+        bookmarksPagingKeys.insert(key)
+        bookmarksPagingErrorByKey[key] = nil
+        defer {
+            if epoch == cacheEpoch, bookmarksPagingGeneration[key] == pageGen {
+                bookmarksPagingKeys.remove(key)
+            }
+        }
 
         do {
             let page = try await api.nextPage(url: nextURL)
+            guard epoch == cacheEpoch,
+                  (bookmarksGeneration[key] ?? 0) == feedGen,
+                  bookmarksPagingGeneration[key] == pageGen
+            else { return }
             ingestStatuses(from: page.works)
-            bookmarksFeed = deduplicated(bookmarksFeed + page.works)
-            bookmarksNextURL = page.nextURL
+            let merged = deduplicated((bookmarksFeedByKey[key] ?? []) + page.works)
+            bookmarksFeedByKey[key] = merged
+            let resolvedNextURL = (page.nextURL == nextURL) ? nil : page.nextURL
+            bookmarksNextURLByKey[key] = resolvedNextURL
+            if let namespace = cacheNamespace {
+                feedCache.save(
+                    CachedFeedSnapshot(works: merged, nextURL: resolvedNextURL, savedAt: .now),
+                    namespace: namespace,
+                    key: key.cacheKey
+                )
+            }
         } catch is CancellationError {
             return
         } catch {
-            actionError = error.localizedDescription
+            guard epoch == cacheEpoch,
+                  (bookmarksGeneration[key] ?? 0) == feedGen,
+                  bookmarksPagingGeneration[key] == pageGen
+            else { return }
+            bookmarksPagingErrorByKey[key] = error.localizedDescription
         }
     }
 
@@ -1592,15 +1979,19 @@ final class Library {
     private func applyLiveBookmark(_ work: Artwork, bookmarked: Bool, visibility: PixivVisibility) {
         if bookmarked {
             liveBookmarks.insert(work.id)
-            if visibility == bookmarkVisibility && selectedBookmarkTag == nil,
-               !bookmarksFeed.contains(where: { $0.id == work.id }) {
-                bookmarksFeed.insert(work, at: 0)
-            } else if visibility != bookmarkVisibility {
-                bookmarksFeed.removeAll { $0.id == work.id }
+            let targetKey = BookmarkFeedKey(visibility: visibility, tag: nil)
+            if var list = bookmarksFeedByKey[targetKey], !list.contains(where: { $0.id == work.id }) {
+                list.insert(work, at: 0)
+                bookmarksFeedByKey[targetKey] = list
+            }
+            for key in bookmarksFeedByKey.keys where key.visibility != visibility {
+                bookmarksFeedByKey[key]?.removeAll { $0.id == work.id }
             }
         } else {
             liveBookmarks.remove(work.id)
-            bookmarksFeed.removeAll { $0.id == work.id }
+            for key in bookmarksFeedByKey.keys {
+                bookmarksFeedByKey[key]?.removeAll { $0.id == work.id }
+            }
         }
     }
 

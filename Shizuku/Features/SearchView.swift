@@ -522,9 +522,8 @@ private struct SearchGrid: View {
             }
 
             if isLoading && !snapshot.hasPopularPreview && snapshot.results.isEmpty {
-                ProgressView("正在搜索 Pixiv…")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 64)
+                ArtworkGridSkeleton()
+                    .padding(.top, 4)
             } else if let errorMessage, !snapshot.hasPopularPreview && snapshot.results.isEmpty {
                 ContentUnavailableView {
                     Label("搜索失败", systemImage: "wifi.exclamationmark")
@@ -543,6 +542,7 @@ private struct SearchGrid: View {
                     ArtworkGrid(
                         works: snapshot.results,
                         isLoadingMore: isPaging,
+                        pagingError: snapshot.canLoadMore ? pagingErrorMessage : nil,
                         onLoadMore: library.isLiveMode && snapshot.canLoadMore ? { Task { await loadMore() } } : nil
                     )
                     .accessibilityElement(children: .contain)
@@ -575,23 +575,6 @@ private struct SearchGrid: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 24)
-                }
-
-                if !snapshot.results.isEmpty, let pagingErrorMessage, snapshot.canLoadMore, !isPaging {
-                    VStack(spacing: 8) {
-                        Text(pagingErrorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("重试加载更多") {
-                            Task { await loadMore() }
-                        }
-                        .buttonStyle(.glass)
-                        .accessibilityIdentifier("searchPagingRetryButton")
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
                 }
             }
         }

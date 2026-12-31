@@ -13,7 +13,9 @@ struct ArtworkGrid: View {
     var regularColumnOverride: Int? = nil
     var firstRank: Int?
     var isLoadingMore = false
+    var pagingError: String? = nil
     var onLoadMore: (() -> Void)?
+    var onRetryLoadMore: (() -> Void)? = nil
 
     @State private var gridWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .footnote) private var captionHeight: CGFloat = 36
@@ -61,6 +63,21 @@ struct ArtworkGrid: View {
             if isLoadingMore {
                 ProgressView()
                     .padding(.vertical, 8)
+            } else if let pagingError, (onRetryLoadMore ?? onLoadMore) != nil {
+                VStack(spacing: 8) {
+                    Text(pagingError)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("重试加载更多") {
+                        (onRetryLoadMore ?? onLoadMore)?()
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("gridPagingRetryButton")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
         }
     }
@@ -79,7 +96,9 @@ struct ArtworkGrid: View {
         .artworkImageContextMenu(work: item.work)
         .accessibilityIdentifier("work-\(item.id)")
         .onAppear {
-            if item.index >= total - 4 { onLoadMore?() }
+            if pagingError == nil, !isLoadingMore, item.index >= total - 4 {
+                onLoadMore?()
+            }
         }
     }
 }

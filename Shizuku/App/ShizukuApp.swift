@@ -11,9 +11,11 @@ struct ShizukuApp: App {
     init() {
         var defaults = UserDefaults.standard
         var credentialStore: any CredentialStoring = KeychainCredentialStore()
+        var feedCache: any FeedSnapshotCaching = DiskFeedSnapshotCache()
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-UITesting") {
             credentialStore = InMemoryCredentialStore()
+            feedCache = InMemoryFeedSnapshotCache()
             if let suite = UserDefaults(suiteName: "Shizuku.UITests") {
                 defaults = suite
                 if ProcessInfo.processInfo.arguments.contains("-ResetFixtures") {
@@ -35,7 +37,8 @@ struct ShizukuApp: App {
                 catalog: SampleCatalog(),
                 auth: authSession,
                 api: apiClient,
-                defaults: defaults
+                defaults: defaults,
+                feedCache: feedCache
             )
         )
         _settings = State(initialValue: AppSettings(defaults: defaults))

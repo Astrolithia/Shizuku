@@ -35,6 +35,10 @@ struct RankingView: View {
         library.isLiveMode ? library.rankingError(for: period, date: selectedDate) : nil
     }
 
+    private var currentPagingError: String? {
+        library.isLiveMode ? library.rankingPagingError(for: period, date: selectedDate) : nil
+    }
+
     private var formattedDateLabel: String? {
         RankingQueryKey.format(date: selectedDate)
     }
@@ -80,8 +84,8 @@ struct RankingView: View {
                 .padding(.horizontal, 18)
 
                 if isLoading && works.isEmpty {
-                    ProgressView("正在加载排行榜…")
-                        .padding(.vertical, 80)
+                    RankingHeroSkeleton(usesPodiumLayout: usesPodiumLayout, paneWidth: paneWidth)
+                    ArtworkGridSkeleton(columns: 2)
                 } else if let currentError, works.isEmpty {
                     ContentUnavailableView {
                         Label("排行榜加载失败", systemImage: "wifi.exclamationmark")
@@ -92,9 +96,17 @@ struct RankingView: View {
                             Task { await library.loadRanking(period, date: selectedDate, force: true) }
                         }
                         .buttonStyle(.glass)
+                        .accessibilityIdentifier("rankingRetryButton")
                     }
                     .padding(.vertical, 48)
                 } else if let winner = works.first {
+                    FeedRefreshBanner(
+                        isRefreshing: isLoading,
+                        errorMessage: currentError
+                    ) {
+                        Task { await library.loadRanking(period, date: selectedDate, force: true) }
+                    }
+
                     if usesPodiumLayout && works.count >= 3 {
                         rankingPodium(first: winner, second: works[1], third: works[2])
                             .padding(.horizontal, paneWidth >= 1080 ? 24 : 22)
@@ -104,6 +116,7 @@ struct RankingView: View {
                             columns: 2,
                             firstRank: 4,
                             isLoadingMore: library.isRankingPaging(for: period, date: selectedDate),
+                            pagingError: currentPagingError,
                             onLoadMore: library.isLiveMode ? {
                                 Task { await library.loadMoreRanking(period, date: selectedDate) }
                             } : nil
@@ -135,6 +148,7 @@ struct RankingView: View {
                             columns: 2,
                             firstRank: 2,
                             isLoadingMore: library.isRankingPaging(for: period, date: selectedDate),
+                            pagingError: currentPagingError,
                             onLoadMore: library.isLiveMode ? {
                                 Task { await library.loadMoreRanking(period, date: selectedDate) }
                             } : nil

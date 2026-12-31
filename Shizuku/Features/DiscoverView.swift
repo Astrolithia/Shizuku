@@ -175,8 +175,11 @@ struct DiscoverView: View {
         } else if let selectedTag, showsTagStrip {
             tagRecommendedSection(tag: selectedTag)
         } else if isLoading && activeWorks.isEmpty {
-            ProgressView("正在加载 Pixiv 推荐…")
-                .padding(.vertical, 72)
+            ArtworkGridSkeleton(
+                columns: columns,
+                regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil
+            )
+            .padding(.top, 8)
         } else if let currentError, activeWorks.isEmpty {
             ContentUnavailableView {
                 Label("加载失败", systemImage: "wifi.exclamationmark")
@@ -187,10 +190,17 @@ struct DiscoverView: View {
                     Task { await library.loadDiscover(selected, force: true) }
                 }
                 .buttonStyle(.glass)
+                .accessibilityIdentifier("discoverRetryButton")
             }
             .padding(.vertical, 48)
         } else if selected == .manga {
             VStack(spacing: 12) {
+                FeedRefreshBanner(
+                    isRefreshing: isLoading && !activeWorks.isEmpty,
+                    errorMessage: activeWorks.isEmpty ? nil : currentError
+                ) {
+                    Task { await library.loadDiscover(.manga, force: true) }
+                }
                 mangaWatchlistBanner
                 if gridEntries.isEmpty {
                     ContentUnavailableView(
@@ -206,6 +216,7 @@ struct DiscoverView: View {
                         columns: columns,
                         regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil,
                         isLoadingMore: library.discoverPaging.contains(.manga),
+                        pagingError: library.discoverPagingError(for: .manga),
                         onLoadMore: library.isLiveMode ? {
                             Task { await library.loadMoreDiscover(.manga) }
                         } : nil
@@ -220,6 +231,14 @@ struct DiscoverView: View {
             )
             .padding(.vertical, 36)
         } else {
+            FeedRefreshBanner(
+                isRefreshing: isLoading && !activeWorks.isEmpty,
+                errorMessage: activeWorks.isEmpty ? nil : currentError
+            ) {
+                Task { await library.loadDiscover(selected, force: true) }
+            }
+            .padding(.bottom, (isLoading || currentError != nil) && !activeWorks.isEmpty ? 10 : 0)
+
             if selected == .recommended {
                 recommendedArtistsPreviewStrip
                     .padding(.bottom, 12)
@@ -235,6 +254,7 @@ struct DiscoverView: View {
                 columns: columns,
                 regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil,
                 isLoadingMore: library.discoverPaging.contains(selected),
+                pagingError: library.discoverPagingError(for: selected),
                 onLoadMore: library.isLiveMode ? {
                     Task { await library.loadMoreDiscover(selected) }
                 } : nil
@@ -452,9 +472,11 @@ struct DiscoverView: View {
             .padding(.horizontal, 18)
 
             if tagLoading && tagWorks.isEmpty {
-                ProgressView("正在加载 #\(tag) 推荐…")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
+                ArtworkGridSkeleton(
+                    columns: columns,
+                    regularColumnOverride: regularColumnsOverride > 0 ? regularColumnsOverride : nil
+                )
+                .padding(.top, 4)
             } else if let tagError, tagWorks.isEmpty {
                 ContentUnavailableView {
                     Label("加载失败", systemImage: "wifi.exclamationmark")
@@ -608,16 +630,22 @@ struct DiscoverView: View {
         }
         tagLoading = true
         tagError = nil
-        defer { tagLoading = false }
+        defer {
+            if selectedTag == tag {
+                tagLoading = false
+            }
+        }
 
         do {
             let preview = (try? await library.searchPopularPreview(term: tag)) ?? []
             let page = try await library.searchWorks(term: tag)
+            guard !Task.isCancelled, selectedTag == tag else { return }
             var seen: Set<Int> = []
             tagWorks = (preview + page.works).filter { seen.insert($0.id).inserted }
         } catch is CancellationError {
             return
         } catch {
+            guard selectedTag == tag else { return }
             tagError = error.localizedDescription
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-enum ArtworkMedia: Hashable, Sendable {
+enum ArtworkMedia: Hashable, Codable, Sendable {
     case asset(String)
     case remote(preview: URL, full: URL)
 
@@ -19,7 +19,7 @@ enum ArtworkMedia: Hashable, Sendable {
     }
 }
 
-struct ArtworkSeries: Identifiable, Hashable, Sendable {
+struct ArtworkSeries: Identifiable, Hashable, Codable, Sendable {
     let id: Int
     let title: String
 }
@@ -34,7 +34,7 @@ struct UgoiraMetadata: Hashable, Sendable {
     let frames: [UgoiraFrame]
 }
 
-struct Artwork: Identifiable, Hashable, Sendable {
+struct Artwork: Identifiable, Hashable, Codable, Sendable {
     let id: Int
     let media: ArtworkMedia
     let pages: [ArtworkMedia]

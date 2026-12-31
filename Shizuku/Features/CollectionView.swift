@@ -24,7 +24,9 @@ struct CollectionView: View {
 
     private var works: [Artwork] {
         if library.isLiveMode {
-            return isActivity ? library.followingFeed : library.bookmarksFeed
+            return isActivity
+                ? library.followingWorks(for: followingScope)
+                : library.bookmarksWorks(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
         }
         return isActivity
             ? library.offlineFollowingWorks(scope: followingScope)
@@ -40,12 +42,30 @@ struct CollectionView: View {
 
     private var isLoading: Bool {
         guard library.isLiveMode else { return false }
-        return isActivity ? library.followingLoading : library.bookmarksLoading
+        return isActivity
+            ? library.isFollowingLoading(for: followingScope)
+            : library.isBookmarksLoading(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
+    }
+
+    private var isPaging: Bool {
+        guard library.isLiveMode else { return false }
+        return isActivity
+            ? library.isFollowingPaging(for: followingScope)
+            : library.isBookmarksPaging(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
     }
 
     private var errorMessage: String? {
         guard library.isLiveMode else { return nil }
-        return isActivity ? library.followingError : library.bookmarksError
+        return isActivity
+            ? library.followingError(for: followingScope)
+            : library.bookmarksError(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
+    }
+
+    private var pagingErrorMessage: String? {
+        guard library.isLiveMode else { return nil }
+        return isActivity
+            ? library.followingPagingError(for: followingScope)
+            : library.bookmarksPagingError(visibility: bookmarkVisibility, tag: selectedBookmarkTag)
     }
 
     var body: some View {
@@ -54,8 +74,8 @@ struct CollectionView: View {
                 filterBar
 
                 if isLoading && works.isEmpty {
-                    ProgressView(isActivity ? "正在加载关注动态…" : "正在加载收藏…")
-                        .padding(.vertical, 80)
+                    ArtworkGridSkeleton()
+                        .padding(.top, 4)
                 } else if let errorMessage, works.isEmpty {
                     ContentUnavailableView {
                         Label("加载失败", systemImage: "wifi.exclamationmark")
@@ -63,34 +83,36 @@ struct CollectionView: View {
                         Text(errorMessage)
                     } actions: {
                         Button("重试") {
-                            Task {
-                                if isActivity {
-                                    await library.loadFollowingFeed(scope: followingScope, force: true)
-                                } else {
-                                    await library.loadBookmarksFeed(
-                                        visibility: bookmarkVisibility,
-                                        tag: .some(selectedBookmarkTag),
-                                        force: true
-                                    )
-                                }
-                            }
+                            Task { await retryCurrentFeed() }
                         }
                         .buttonStyle(.glass)
+                        .accessibilityIdentifier("collectionRetryButton")
                     }
                     .padding(.vertical, 48)
                 } else if works.isEmpty {
                     emptyStateView
                         .padding(.vertical, 48)
                 } else {
+                    FeedRefreshBanner(
+                        isRefreshing: isLoading,
+                        errorMessage: errorMessage
+                    ) {
+                        Task { await retryCurrentFeed() }
+                    }
+
                     ArtworkGrid(
                         works: works,
-                        isLoadingMore: library.isLiveMode && (isActivity ? library.followingPaging : library.bookmarksPaging),
+                        isLoadingMore: isPaging,
+                        pagingError: pagingErrorMessage,
                         onLoadMore: library.isLiveMode ? {
                             Task {
                                 if isActivity {
-                                    await library.loadMoreFollowingFeed()
+                                    await library.loadMoreFollowingFeed(scope: followingScope)
                                 } else {
-                                    await library.loadMoreBookmarksFeed()
+                                    await library.loadMoreBookmarksFeed(
+                                        visibility: bookmarkVisibility,
+                                        tag: .some(selectedBookmarkTag)
+                                    )
                                 }
                             }
                         } : nil
@@ -260,6 +282,21 @@ struct CollectionView: View {
                     Button("去发现", action: discover).buttonStyle(.glass)
                 }
             }
+        }
+    }
+
+    @MainActor
+    private func retryCurrentFeed() async {
+        guard library.isLiveMode else { return }
+        if isActivity {
+            await library.loadFollowingFeed(scope: followingScope, force: true)
+        } else {
+            await library.loadBookmarkTags(visibility: bookmarkVisibility, force: true)
+            await library.loadBookmarksFeed(
+                visibility: bookmarkVisibility,
+                tag: .some(selectedBookmarkTag),
+                force: true
+            )
         }
     }
 }
